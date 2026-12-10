@@ -1,0 +1,10 @@
+# ---
+# title: docker-compose
+# description: gateway-fastapi 및 worker-gin 로컬 통합 실행용 컨테이너 매니페스트 초기 스켈레톤
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-08'
+# updated_date: '2026-12-10'
+# ---
+services: {}
