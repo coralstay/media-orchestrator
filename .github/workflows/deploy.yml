@@ -87,7 +87,7 @@ jobs:
 
       - name: Attest SLSA Build Provenance (SLSA v1.0)
         if: env.IMAGE_DIGEST != ''
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/media-orchestrator
           subject-digest: ${{ env.IMAGE_DIGEST }}
