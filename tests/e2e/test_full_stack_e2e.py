@@ -25,7 +25,7 @@ import pymupdf
 import pytest
 
 from document_core.pipeline.portable_markdown import validate_portable_markdown
-from document_core.repro.bundle import replay_repro_bundle
+from document_core.repro.failure_bundle import replay_repro_bundle
 
 
 def _e2e_base_url() -> str:

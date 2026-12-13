@@ -14,6 +14,8 @@ on:
     paths:
       - "deploy/gcp/**"
       - "infracost.yml"
+      - "infracost-usage.yml"
+      - "scripts/cost_guard.py"
       - ".github/workflows/cost.yml"
 
 permissions:
@@ -65,12 +67,4 @@ jobs:
 
       - name: Guard monthly budget (<= $10 USD)
         if: steps.key.outputs.present == 'true'
-        run: |
-          python3 - <<'PY'
-          import json, os, sys
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "infracost.json"), encoding="utf-8") as fh:
-              data = json.load(fh)
-          total = float(data.get("totalMonthlyCost") or 0.0)
-          print(f"Estimated monthly GCP cost: USD {total:.2f}")
-          sys.exit(0 if total <= 10.0 else 1)
-          PY
+        run: python3 scripts/cost_guard.py "$RUNNER_TEMP/infracost.json" --max-monthly-usd 10.0

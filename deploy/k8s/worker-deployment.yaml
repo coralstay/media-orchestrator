@@ -1,0 +1,74 @@
+# ---
+# title: k8s_worker_deployment
+# description: 비루트·격리 프로세스 기반 Celery 도큐먼트 워커 Deployment
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-orchestrator-worker
+  namespace: media-orchestrator
+  labels:
+    app.kubernetes.io/name: media-orchestrator-worker
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-orchestrator-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-orchestrator-worker
+        app.kubernetes.io/component: worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: asia-northeast3-docker.pkg.dev/media-orchestrator-coralstay/media-orchestrator/media-orchestrator:v0.2.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - celery
+            - -A
+            - document_worker.celery_app
+            - worker
+            - --loglevel=info
+            - --concurrency=2
+            - -Q
+            - document.ingest,document.vlm
+          envFrom:
+            - configMapRef:
+                name: media-orchestrator-config
+            - secretRef:
+                name: media-orchestrator-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi

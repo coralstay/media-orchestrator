@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import sys
 
-from document_worker.processor import DocumentJobProcessor
+from document_worker.job_processor import DocumentJobProcessor
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
 from media_platform.observability import configure_logging
 from media_platform.settings import get_settings

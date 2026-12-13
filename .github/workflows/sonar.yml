@@ -52,11 +52,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.14"
+          enable-cache: true
 
       - name: Generate Python coverage.xml for SonarQube
         run: |
-          uv venv --clear --python 3.14 .venv
-          uv pip install --python .venv/bin/python -e ".[backend,dev]"
+          uv sync --frozen --extra backend --extra dev
           .venv/bin/pytest -m "unit or arch or slice or contract" \
             --cov=document_core --cov=media_contracts --cov=media_platform \
             --cov=gateway_fastapi --cov=document_worker \

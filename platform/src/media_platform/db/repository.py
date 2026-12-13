@@ -41,6 +41,7 @@ from media_contracts.document.v1 import (
     can_transition,
 )
 from media_platform.db.models import (
+    AdminAuditLogRow,
     Base,
     DocumentArtifactRow,
     DocumentJobRequestedFormatRow,
@@ -144,7 +145,15 @@ def create_db_engine(database_url: str) -> Engine:
         )
         event.listen(engine, "connect", _configure_sqlite_connection)
         return engine
-    return create_engine(database_url, pool_pre_ping=True, pool_size=15, max_overflow=25, future=True)
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        pool_recycle=1800,
+        pool_timeout=15,
+        pool_size=15,
+        max_overflow=25,
+        future=True,
+    )
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
@@ -509,6 +518,54 @@ class DocumentJobRepository:  # ---- 2
                     attempt.error_message = error_message[:2000]
                 session.commit()
 
+    @staticmethod
+    def _replace_artifacts(
+        session: Session,
+        row: DocumentJobRow,
+        artifacts: Sequence[ArtifactRecord],
+    ) -> None:
+        """작업의 기존 산출물 행을 교체하고 새 3NF 산출물 행을 추가한다."""
+        for existing_art in list(row.artifacts):
+            session.delete(existing_art)
+        session.flush()
+        for artifact in artifacts:
+            session.add(
+                DocumentArtifactRow(
+                    job_id=row.job_id,
+                    output_format=artifact.output_format.value,
+                    storage_key=artifact.storage_key,
+                    media_type=artifact.media_type,
+                    sha256=artifact.sha256,
+                    size_bytes=artifact.size_bytes,
+                )
+            )
+
+    @staticmethod
+    def _replace_pages(
+        session: Session,
+        row: DocumentJobRow,
+        pages: Sequence[PageQualitySummary],
+    ) -> None:
+        """작업의 기존 페이지·규칙 실패 행을 교체하고 새 3NF 행을 기록한다."""
+        for existing_page in list(row.pages):
+            session.delete(existing_page)
+        session.flush()
+        for page in pages:
+            page_row = DocumentPageRow(
+                job_id=row.job_id,
+                page_number=page.page_number,
+                passed=page.passed,
+                repetition_loop=page.repetition_loop,
+                reading_order_nid=page.reading_order_nid,
+                escalated=page.escalated,
+                vlm_tokens=page.vlm_tokens,
+                latency_ms=page.latency_ms,
+            )
+            session.add(page_row)
+            session.flush()
+            for rule_code in dict.fromkeys(page.failed_rules):
+                session.add(DocumentPageRuleFailureRow(page_id=page_row.id, rule_code=rule_code))
+
     def record_success(
         self,
         job_id: str,
@@ -540,39 +597,8 @@ class DocumentJobRepository:  # ---- 2
             row.error_message = None
             row.finished_at = datetime.now(UTC)
 
-            for existing_art in list(row.artifacts):
-                session.delete(existing_art)
-            for existing_page in list(row.pages):
-                session.delete(existing_page)
-            session.flush()
-
-            for artifact in artifacts:
-                session.add(
-                    DocumentArtifactRow(
-                        job_id=job_id,
-                        output_format=artifact.output_format.value,
-                        storage_key=artifact.storage_key,
-                        media_type=artifact.media_type,
-                        sha256=artifact.sha256,
-                        size_bytes=artifact.size_bytes,
-                    )
-                )
-            for page in pages:
-                page_row = DocumentPageRow(
-                    job_id=job_id,
-                    page_number=page.page_number,
-                    passed=page.passed,
-                    repetition_loop=page.repetition_loop,
-                    reading_order_nid=page.reading_order_nid,
-                    escalated=page.escalated,
-                    vlm_tokens=page.vlm_tokens,
-                    latency_ms=page.latency_ms,
-                )
-                session.add(page_row)
-                session.flush()
-                for rule_code in dict.fromkeys(page.failed_rules):
-                    session.add(DocumentPageRuleFailureRow(page_id=page_row.id, rule_code=rule_code))
-
+            self._replace_artifacts(session, row, artifacts)
+            self._replace_pages(session, row, pages)
             session.commit()
             loaded = session.get(DocumentJobRow, job_id)
             if loaded is None:  # pragma: no cover
@@ -602,6 +628,62 @@ class DocumentJobRepository:  # ---- 2
             session.commit()
             session.refresh(bundle)
             return bundle
+
+    def redrive_job_with_audit(
+        self,
+        job_id: str,
+        *,
+        actor_principal: str,
+        trace_id: str,
+        expected_etag: str | None = None,
+        reason: str | None = None,
+    ) -> DocumentJobRow:
+        """`dead_letter` 작업을 `queued`로 전이하고 관리자 감사 로그를 같은 트랜잭션에 원자 기록한다."""
+        with self._write_guard(), self._session_factory() as session:
+            stmt = select(DocumentJobRow).where(DocumentJobRow.job_id == job_id).with_for_update()
+            row = session.scalar(stmt)
+            if row is None:
+                raise KeyError(f"작업을 찾을 수 없습니다: {job_id}")
+            if expected_etag is not None and expected_etag.strip() != "*":
+                current_etag = row.compute_etag()
+                if expected_etag.strip() != current_etag:
+                    raise PreconditionFailedError(
+                        f"ETag 불일치(If-Match={expected_etag!r}, current={current_etag!r}): "
+                        "다른 관리자가 먼저 상태를 갱신했습니다."
+                    )
+            current = DocumentJobState(row.state)
+            if not can_transition(current, DocumentJobState.QUEUED):
+                raise IllegalStateTransitionError(f"허용되지 않는 상태 전이입니다: {current.value} -> queued")
+
+            row.state = DocumentJobState.QUEUED.value
+            row.etag_version += 1
+            row.updated_at = datetime.now(UTC)
+            session.add(
+                AdminAuditLogRow(
+                    actor_principal=actor_principal,
+                    action="REDRIVE_JOB",
+                    target_type="DOCUMENT_JOB",
+                    target_id=job_id,
+                    reason=(reason or "").strip()[:500] or None,
+                    trace_id=trace_id,
+                )
+            )
+            session.commit()
+            loaded = session.get(DocumentJobRow, job_id)
+            if loaded is None:  # pragma: no cover
+                raise KeyError(job_id)
+            return loaded
+
+    def list_admin_audit_logs(self, *, limit: int = 50, offset: int = 0) -> list[AdminAuditLogRow]:
+        """최신순으로 관리자 감사 로그를 조회한다."""
+        with self._session_factory() as session:
+            stmt = (
+                select(AdminAuditLogRow)
+                .order_by(AdminAuditLogRow.created_at.desc(), AdminAuditLogRow.id.desc())
+                .limit(limit)
+                .offset(offset)
+            )
+            return list(session.scalars(stmt).all())
 
 
 # ======== 노트 ========

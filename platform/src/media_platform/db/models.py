@@ -40,7 +40,9 @@ from media_contracts.document.v1 import (
 )
 
 __all__ = [
+    "AdminAuditLogRow",
     "Base",
+    "DistributedLockRow",
     "DocumentArtifactRow",
     "DocumentJobRequestedFormatRow",
     "DocumentJobRow",
@@ -327,6 +329,36 @@ class FailureReproBundleRow(Base):
         return f"doc-repro replay {self.job_id}_repro_bundle.tar.gz"
 
 
+class AdminAuditLogRow(Base):  # ---- 5
+    """관리자 민감 작업(재투입·좀비 회수·보존기간 정리) 감사 이력 테이블(대상 삭제 후에도 이력 보존)."""
+
+    __tablename__ = "admin_audit_logs"
+    __table_args__ = (
+        Index("ix_admin_audit_logs_created", "created_at", "id"),
+        Index("ix_admin_audit_logs_target", "target_type", "target_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_principal: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
+
+
+class DistributedLockRow(Base):  # ---- 6
+    """다중 인스턴스 스케줄 유지보수 중복 실행 차단용 분산 잠금 테이블(ShedLock 패턴)."""
+
+    __tablename__ = "distributed_locks"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    lock_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
+    locked_by: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
 # ======== 노트 ========
 # 1 콘텐츠 주소 지정 원본 문서 분리(3NF)
 #   설명: job_id -> source_sha256 -> (size_bytes, storage_key) 이행적 종속을 제거하고 동일 PDF 중복 저장을 방지한다.
@@ -336,3 +368,7 @@ class FailureReproBundleRow(Base):
 #   설명: 1NF(원자 컬럼)·2NF(완전 함수 종속)·3NF(이행 종속 제거)까지만 적용하고, etag_version으로 RFC 9110 If-Match 업데이트 손실을 방지한다.
 # 4 산출물 수직 정규화(1NF/3NF)
 #   설명: 4개 반복 컬럼(artifact_*_key) 대신 (job_id, output_format) 유니크 제약 행과 SHA-256을 저장해 강한 ETag 캐싱에 활용한다.
+# 5 동일 트랜잭션 관리자 감사 로그
+#   설명: 대상 작업이 보존기간 경과로 삭제되어도 누가 언제 어떤 사유로 조치했는지 남아야 하므로 target_id에 외래키를 걸지 않는다.
+# 6 ShedLock 패턴 DB 분산 잠금
+#   설명: 다중 워커·인스턴스에서 좀비 작업 회수나 보존기간 정리가 동시에 돌지 않도록 lock_until 기반 임대 잠금을 제공한다.

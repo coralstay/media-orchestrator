@@ -38,7 +38,7 @@ jobs:
         run: uv sync --frozen --extra backend --extra dev
 
       - name: Lint (Ruff + Bandit S rules)
-        run: .venv/bin/ruff check contracts document-core platform gateway-fastapi worker-document tests deploy
+        run: .venv/bin/ruff check contracts document-core platform gateway-fastapi worker-document tests deploy scripts
 
       - name: L1-L4 Fast Test Pyramid (unit · arch/ArchUnit · slice · contract)
         run: .venv/bin/pytest -v -m "unit or arch or slice or contract"
@@ -48,11 +48,12 @@ jobs:
           terraform_version: "~1.10"
           terraform_wrapper: false
 
-      - name: Validate GCP Terraform
+      - name: Validate & Unit-Test GCP Terraform (mock providers)
         run: |
           terraform -chdir=deploy/gcp fmt -check -recursive
           terraform -chdir=deploy/gcp init -backend=false -input=false
           terraform -chdir=deploy/gcp validate
+          terraform -chdir=deploy/gcp test
 
   coverage:
     runs-on: ubuntu-24.04

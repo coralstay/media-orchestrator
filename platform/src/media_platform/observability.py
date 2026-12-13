@@ -18,8 +18,10 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import uuid
+from collections.abc import MutableMapping
 from typing import Any
 
 import structlog
@@ -44,8 +46,48 @@ __all__ = [
     "get_metrics",
     "get_tracer",
     "new_trace_id",
+    "redact_sensitive_event",
     "render_prometheus_metrics",
 ]
+
+_SENSITIVE_KEY_TOKENS: tuple[str, ...] = (
+    "password",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "authorization",
+    "cookie",
+    "credential",
+)
+_BEARER_TOKEN_RE = re.compile(r"(Bearer\s+)[^\s,;\"']+", re.IGNORECASE)
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return _BEARER_TOKEN_RE.sub(r"\1[REDACTED]", value)
+    if isinstance(value, dict):
+        return {k: ("[REDACTED]" if _is_sensitive_key(str(k)) else _redact_value(v)) for k, v in value.items()}
+    return value
+
+
+def _is_sensitive_key(key: str) -> bool:
+    lowered = key.lower()
+    return any(token in lowered for token in _SENSITIVE_KEY_TOKENS)
+
+
+def redact_sensitive_event(
+    _logger: Any,
+    _method_name: str,
+    event_dict: MutableMapping[str, Any],
+) -> MutableMapping[str, Any]:
+    """구조화 로그 출력 직전 비밀번호·API 키·Bearer 토큰이 평문으로 새지 않도록 자동 마스킹한다."""
+    for key in list(event_dict.keys()):
+        if _is_sensitive_key(str(key)):
+            event_dict[key] = "[REDACTED]"
+        else:
+            event_dict[key] = _redact_value(event_dict[key])
+    return event_dict
 
 METRICS_REGISTRY = CollectorRegistry(auto_describe=True)
 
@@ -141,6 +183,7 @@ def configure_logging(service_name: str = "media-orchestrator", log_level: str =
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,
+            redact_sensitive_event,
             structlog.processors.JSONRenderer(ensure_ascii=False),
         ],
         logger_factory=structlog.stdlib.LoggerFactory(),

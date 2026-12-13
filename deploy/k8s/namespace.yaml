@@ -1,0 +1,18 @@
+# ---
+# title: k8s_namespace
+# description: media-orchestrator 전용 Kubernetes 네임스페이스(Pod Security Standard restricted 라벨 적용)
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: media-orchestrator
+  labels:
+    app.kubernetes.io/part-of: media-orchestrator
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

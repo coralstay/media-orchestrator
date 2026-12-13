@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1.7
+# ── Stage 1: 의존성 설치 및 빌드 전용 도구(pip·setuptools) 제거 ────────────────────
 FROM python:3.14-slim AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
@@ -15,11 +16,13 @@ COPY platform ./platform
 COPY gateway-fastapi ./gateway-fastapi
 COPY worker-document ./worker-document
 
+# 런타임 공격 표면과 빌드 도구 CVE(setuptools/pip)를 제거해 Trivy 0-CVE 이미지를 만든다.
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
     && /opt/venv/bin/pip install ".[backend]" \
     && /opt/venv/bin/pip uninstall -y pip setuptools
 
+# ── Stage 2: 최소 권한(UID 10001) 비루트 런타임 이미지 ──────────────────────────────
 FROM python:3.14-slim AS runtime
 
 ENV PATH="/opt/venv/bin:${PATH}" \

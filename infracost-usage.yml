@@ -1,0 +1,30 @@
+# ---
+# title: infracost_usage
+# description: Google Cloud Platform 서버리스(Cloud Run·GCS·Artifact Registry·Secret Manager) 월간 사용량 추정치
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+version: 0.1
+resource_usage:
+  google_cloud_run_v2_service.gateway[0]:
+    monthly_requests: 5000
+    average_request_duration_ms: 800
+    concurrent_requests_per_instance: 1
+  google_storage_bucket.documents:
+    storage_gb: 5
+    monthly_class_a_operations: 5000
+    monthly_class_b_operations: 20000
+    monthly_egress_data_transfer_gb:
+      same_continent: 2
+      worldwide: 1
+  google_artifact_registry_repository.app:
+    storage_gb: 2
+  google_secret_manager_secret.client_api_key[0]:
+    active_secret_versions: 1
+    monthly_access_operations: 500
+  google_secret_manager_secret.admin_api_key[0]:
+    active_secret_versions: 1
+    monthly_access_operations: 100

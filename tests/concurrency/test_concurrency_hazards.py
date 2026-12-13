@@ -27,11 +27,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from document_core.shared.atomic_io import file_lock
-from document_worker.isolation import RedisConcurrencyLimiter
-from document_worker.processor import DocumentJobProcessor
+from document_worker.job_processor import DocumentJobProcessor
+from document_worker.process_isolation import RedisConcurrencyLimiter
 from gateway_fastapi.app import create_app
-from gateway_fastapi.dispatcher import InMemoryTaskDispatcher
 from gateway_fastapi.routes.documents import GatewayContainer
+from gateway_fastapi.task_dispatcher import InMemoryTaskDispatcher
 from media_contracts.document.v1 import DocumentJobState, DocumentProcessingOptions, ErrorCategory, VlmBackend
 from media_platform.db.repository import (
     DocumentJobRepository,

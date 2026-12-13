@@ -69,7 +69,7 @@ updated_date: '2026-12-14'
 1. **왜 필요한가 (`Why`)**
    - `PyMuPDF` 같은 C/C++ 네이티브 바인딩 기반 PDF 파서는 손상되거나 악의적으로 조작된 PDF를 만났을 때 Python 예외가 아니라 `SIGSEGV`·`SIGKILL`(메모리 초과)로 프로세스 자체를 강제 종료시킬 수 있습니다. 워커 본 프로세스에서 직접 파싱하면 전체 워커 풀이 연쇄 중단됩니다.
 2. **어떻게 동작하는가 (`How`)**
-   - `worker-document/src/document_worker/isolation.py`가 작업 1건당 별도 하위 프로세스(`python -m document_worker.subprocess_runner`)를 띄우고 타임아웃과 `ru_maxrss` 최대 메모리 점유량을 감시합니다.
+   - `worker-document/src/document_worker/process_isolation.py`가 작업 1건당 별도 하위 프로세스(`python -m document_worker.subprocess_runner`)를 띄우고 타임아웃과 `ru_maxrss` 최대 메모리 점유량을 감시합니다.
    - 실패는 반드시 3가지로 분류합니다:
      - **보안 거부(`SecurityRejectedError`)**: 재시도 금지 → 즉시 `rejected` + 실패 재현 번들 자동 업로드 + `document_security_blocks_total` 증가.
      - **영구 오류(`PermanentProcessingError`)**: 재시도 금지 → 즉시 `dead_letter` + 실패 재현 번들 자동 업로드 + `DLQ` 기록.
@@ -100,7 +100,7 @@ updated_date: '2026-12-14'
    - 고객사 폐쇄망 운영 환경에서 실패한 PDF를 백엔드 팀이 코어 엔지니어에게 구두·스크린샷으로만 전달하면 옵션·추출기·버전·스택 트레이스가 달라 문제를 재현하는 데 며칠이 걸립니다.
 2. **어떻게 동작하는가 (`How`)**
    - 작업이 `rejected` 또는 `dead_letter`로 끝나면 워커가 원본 PDF, 실패 시점 옵션·엔진 버전·오류 코드·스택 트레이스가 담긴 `manifest.json`을 묶어 `repro_bundle.tar.gz`를 자동 생성하고 객체 스토리지에 저장합니다.
-   - 번들 해제 시 `document-core/src/document_core/repro/bundle.py`가 `TarSlip (CWE-22)` 경로 탈출 및 심볼릭 링크를 차단합니다.
+   - 번들 해제 시 `document-core/src/document_core/repro/failure_bundle.py`가 `TarSlip (CWE-22)` 경로 탈출 및 심볼릭 링크를 차단합니다.
    - 코어 엔지니어는 `doc-repro inspect <번들>` 및 `doc-repro replay <번들>`로 로컬에서 즉시 재현합니다.
 3. **무엇으로 확인하는가 (`Verify`)**
    - `document-core/tests/test_repro_bundle.py`에서 번들 왕복 생성·재현과 악성 `../evil.txt` `TarSlip` 차단을 검증하고, `L6` 종단간 테스트에서 `/repro-bundle` API 다운로드를 검증합니다.

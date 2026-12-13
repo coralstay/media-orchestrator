@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from document_worker.isolation import RedisConcurrencyLimiter
+from document_worker.process_isolation import RedisConcurrencyLimiter
 from media_contracts.document.v1 import DocumentJobState, DocumentProcessingOptions
 from media_platform.db.repository import DocumentJobRepository, NewDocumentJob, create_db_engine, create_session_factory
 from media_platform.storage import MinioStorage

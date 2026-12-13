@@ -18,7 +18,7 @@ from __future__ import annotations
 from celery.exceptions import Reject
 
 from document_worker.celery_app import celery_app
-from document_worker.processor import DocumentJobProcessor
+from document_worker.job_processor import DocumentJobProcessor
 from media_contracts.document.v1 import DocumentJobState
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
 from media_platform.observability import configure_logging

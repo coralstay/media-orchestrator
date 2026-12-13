@@ -16,17 +16,13 @@
 """공용 외부 HTTP 게이트웨이 FastAPI 애플리케이션 팩토리."""
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 
-from gateway_fastapi.dispatcher import (
-    CeleryTaskDispatcher,
-    InlineSubprocessTaskDispatcher,
-    TaskDispatcherPort,
-)
 from gateway_fastapi.http_standards import (
     ProblemDetailError,
     SlidingWindowRateLimiter,
@@ -36,9 +32,15 @@ from gateway_fastapi.http_standards import (
 )
 from gateway_fastapi.routes.documents import GatewayContainer
 from gateway_fastapi.routes.documents import router as documents_router
+from gateway_fastapi.task_dispatcher import (
+    CeleryTaskDispatcher,
+    InlineSubprocessTaskDispatcher,
+    TaskDispatcherPort,
+)
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
 from media_platform.observability import (
     configure_logging,
+    get_logger,
     new_trace_id,
     render_prometheus_metrics,
 )
@@ -115,29 +117,10 @@ def _apply_common_headers(response: Response, *, trace_id: str, http3_alt_svc: s
         response.headers["Alt-Svc"] = http3_alt_svc
 
 
-def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
-    """의존성 컨테이너를 주입받아 HTTP/REST 표준 준수 게이트웨이 FastAPI 애플리케이션을 생성한다."""
-    active_container = container or create_default_container()
-    configure_logging(
-        service_name=f"{active_container.settings.service_name}-gateway",
-        log_level=active_container.settings.log_level,
-    )
-
-    app = FastAPI(
-        title="media-orchestrator gateway",
-        version="0.2.0",
-        description=(
-            "IETF RFC 9110/9111/9112/9113/9114/9457/8288 및 리처드슨 성숙도 모델 Level 3 준수 "
-            "도큐먼트 처리 엔진 공용 게이트웨이 (A안: /v1/documents 활성, /v1/images 예약)"
-        ),
-    )
-    app.state.container = active_container
-    rate_limiter = (
-        SlidingWindowRateLimiter(max_requests=active_container.settings.rate_limit_requests_per_minute)
-        if active_container.settings.rate_limit_requests_per_minute > 0
-        else None
-    )
-    _register_rfc9457_exception_handlers(app)
+def _register_http_middleware(app: FastAPI, container: GatewayContainer) -> None:
+    """요청 추적 ID · 속도 제한(429) · RFC 9111/9114 및 보안 응답 헤더 미들웨어를 등록한다."""
+    limit = container.settings.rate_limit_requests_per_minute
+    rate_limiter = SlidingWindowRateLimiter(max_requests=limit) if limit > 0 else None
 
     @app.middleware("http")
     async def trace_protocol_and_security_middleware(
@@ -158,7 +141,7 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
             }
             if not allowed:
                 rate_headers["Retry-After"] = str(retry_after)
-                response = build_problem_response(
+                blocked = build_problem_response(
                     request=request,
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     title="Too Many Requests",
@@ -167,14 +150,18 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
                     trace_id=trace_id,
                     headers=rate_headers,
                 )
-                _apply_common_headers(response, trace_id=trace_id, http3_alt_svc=active_container.settings.http3_alt_svc)
-                return response
+                _apply_common_headers(blocked, trace_id=trace_id, http3_alt_svc=container.settings.http3_alt_svc)
+                return blocked
 
         response = await call_next(request)
         for header_name, header_value in rate_headers.items():
             response.headers[header_name] = header_value
-        _apply_common_headers(response, trace_id=trace_id, http3_alt_svc=active_container.settings.http3_alt_svc)
+        _apply_common_headers(response, trace_id=trace_id, http3_alt_svc=container.settings.http3_alt_svc)
         return response
+
+
+def _register_system_routes(app: FastAPI, container: GatewayContainer) -> None:
+    """하이퍼미디어 루트(`/v1`), 생존/준비 프로브(`/healthz`, `/v1/health`, `/readyz`), 메트릭(`/metrics`)을 등록한다."""
 
     @app.get("/v1", tags=["discovery"], summary="API v1 하이퍼미디어 진입점(HATEOAS 루트)")
     def api_v1_root(response: Response) -> dict[str, object]:
@@ -186,7 +173,7 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
             ]
         )
         return {
-            "service": active_container.settings.service_name,
+            "service": container.settings.service_name,
             "version": "v1",
             "protocols": ["HTTP/1.1", "HTTP/2", "HTTP/3", "gRPC/HTTP2"],
             "links": {
@@ -203,8 +190,8 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
 
     @app.get("/readyz", tags=["ops"], summary="데이터베이스·스토리지 준비 상태 확인(Readiness)")
     def readyz(response: Response) -> dict[str, object]:
-        db_ok = active_container.repo.healthcheck()
-        storage_ok = active_container.storage.healthcheck()
+        db_ok = container.repo.healthcheck()
+        storage_ok = container.storage.healthcheck()
         ready = db_ok and storage_ok
         if not ready:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -215,6 +202,51 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
         body, content_type = render_prometheus_metrics()
         return Response(content=body, media_type=content_type)
 
+
+def _build_lifespan(container: GatewayContainer) -> Callable[[FastAPI], AsyncIterator[None]]:
+    """SIGTERM 우아한 종료 시 DB 커넥션 풀을 안전히 정리하는 FastAPI lifespan 컨텍스트."""
+    log = get_logger("gateway.lifecycle")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        log.info(
+            "gateway_started",
+            environment=container.settings.environment,
+            dispatch_mode=container.settings.dispatch_mode.value,
+            auth_mode=container.settings.auth_mode.value,
+        )
+        try:
+            yield
+        finally:
+            engine = getattr(container.repo, "_session_factory", None)
+            bind = engine.kw.get("bind") if engine is not None else None
+            if bind is not None:
+                bind.dispose()
+            log.info("gateway_stopped")
+
+    return lifespan
+
+
+def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
+    """의존성 컨테이너를 주입받아 HTTP/REST 표준 준수 게이트웨이 FastAPI 애플리케이션을 생성한다."""
+    active_container = container or create_default_container()
+    configure_logging(
+        service_name=f"{active_container.settings.service_name}-gateway",
+        log_level=active_container.settings.log_level,
+    )
+    app = FastAPI(
+        title="media-orchestrator gateway",
+        version="0.2.0",
+        description=(
+            "IETF RFC 9110/9111/9112/9113/9114/9457/8288 및 리처드슨 성숙도 모델 Level 3 준수 "
+            "도큐먼트 처리 엔진 공용 게이트웨이 (A안: /v1/documents 활성, /v1/images 예약)"
+        ),
+        lifespan=_build_lifespan(active_container),
+    )
+    app.state.container = active_container
+    _register_rfc9457_exception_handlers(app)
+    _register_http_middleware(app, active_container)
+    _register_system_routes(app, active_container)
     app.include_router(documents_router)
     return app
 

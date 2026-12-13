@@ -11,3 +11,12 @@ version: 0.1
 projects:
   - path: deploy/gcp
     name: gcp-document-backend
+    usage_file: infracost-usage.yml
+    terraform_vars:
+      project_id: media-orchestrator-coralstay
+      region: asia-northeast3
+      deploy_mode: managed
+      cloud_run_max_instances: 1
+      enable_zero_trust_auth: true
+      rate_limit_requests_per_minute: 60
+      container_image: asia-northeast3-docker.pkg.dev/media-orchestrator-coralstay/media-orchestrator/media-orchestrator:v0.2.0

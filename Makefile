@@ -11,14 +11,15 @@ PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage contract-update proto-gen up down bench onprem-check gcp-validate
+.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost sonar-up sonar-down
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
 
-lint: ## 정적 분석·보안 규칙(Ruff S 포함)·소스 헤더·GitHub Actions 린트
-	$(RUFF) check contracts document-core platform gateway-fastapi worker-document tests deploy
+lint: ## 정적 분석·보안 규칙(Ruff S 포함)·죽은 코드(vulture)·소스 헤더·GitHub Actions 린트
+	$(RUFF) check contracts document-core platform gateway-fastapi worker-document tests deploy scripts
 	source-header lint --strict .
+	@if command -v vulture >/dev/null 2>&1; then vulture document-core/src contracts/src platform/src gateway-fastapi/src worker-document/src scripts --min-confidence 80 --exclude "*_pb2*" --ignore-names cls; fi
 	@if command -v actionlint >/dev/null 2>&1 && [ -d .github/workflows ]; then actionlint; fi
 
 security: ## 비밀 유출(gitleaks)·코드 위협(Ruff S)·인프라/컨테이너 취약점(checkov·trivy) 일괄 스캔
@@ -62,7 +63,7 @@ test-mutation: ## L8 핵심 코어 AST 변이 테스트(단언 강도 검증)
 	$(PYTHON) ../dev-tools/engineering-baselines/mut-audit.py document-core/src/document_core/ingestion/preflight.py --python $(PYTHON) --test-cmd "-m pytest -q document-core/tests/test_preflight_and_security.py" --min-score 75 --json
 
 test-coverage: ## L9 줄·분기 커버리지 하한 검증 + SonarQube용 coverage.xml 생성
-	$(PYTEST) -m "unit or arch or slice or contract" --cov=document_core --cov=media_contracts --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=80
+	$(PYTEST) -m "unit or arch or slice or contract" --cov=document_core --cov=media_contracts --cov=media_platform --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=80
 
 up: ## 로컬·온프레미스 전체 스택 기동(docker-compose)
 	docker compose up -d --build
@@ -76,7 +77,21 @@ bench: ## k6 대량 문서 업로드 부하 벤치마크 실행
 onprem-check: ## 온프레미스·폐쇄망 사전 환경 점검 및 기동 후 검수 실행
 	$(PYTHON) deploy/onprem/preflight_check.py
 
-gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성 검사
+gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성·오프라인 목 단위 테스트(terraform test)
 	terraform -chdir=deploy/gcp fmt -check -recursive
 	terraform -chdir=deploy/gcp init -backend=false -input=false
 	terraform -chdir=deploy/gcp validate
+	terraform -chdir=deploy/gcp test
+
+k8s-validate: ## 온프레미스 Kubernetes 매니페스트 스키마 검증(kubeconform)
+	kubeconform -strict -summary -skip Kustomization deploy/k8s
+
+cost: ## Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행
+	infracost breakdown --config-file=infracost.yml --format=json --out-file=/tmp/media-orchestrator-infracost.json
+	python3 scripts/cost_guard.py /tmp/media-orchestrator-infracost.json --max-monthly-usd 10.0
+
+sonar-up: ## 로컬 SonarQube Community 서버 기동 (http://127.0.0.1:9000)
+	docker compose -f deploy/sonar/compose.yaml up -d
+
+sonar-down: ## 로컬 SonarQube Community 서버 중지 및 정리
+	docker compose -f deploy/sonar/compose.yaml down -v

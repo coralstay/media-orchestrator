@@ -1,0 +1,81 @@
+# ---
+# title: k8s_gateway_deployment
+# description: 비루트·읽기전용 루트파일시스템·seccomp 적용 FastAPI 게이트웨이 Deployment
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-orchestrator-gateway
+  namespace: media-orchestrator
+  labels:
+    app.kubernetes.io/name: media-orchestrator-gateway
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-orchestrator-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-orchestrator-gateway
+        app.kubernetes.io/component: gateway
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          image: asia-northeast3-docker.pkg.dev/media-orchestrator-coralstay/media-orchestrator/media-orchestrator:v0.2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: media-orchestrator-config
+            - secretRef:
+                name: media-orchestrator-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi

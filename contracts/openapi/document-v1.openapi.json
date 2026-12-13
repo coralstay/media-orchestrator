@@ -1,6 +1,93 @@
 {
   "components": {
     "schemas": {
+      "AdminAuditLogItem": {
+        "description": "관리자 민감 작업 감사 로그 단건 스키마.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_principal": {
+            "title": "Actor Principal",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "actor_principal",
+          "action",
+          "target_type",
+          "target_id",
+          "trace_id",
+          "created_at"
+        ],
+        "title": "AdminAuditLogItem",
+        "type": "object"
+      },
+      "AdminAuditLogListResponse": {
+        "description": "관리자 감사 로그 목록 응답 스키마.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditLogItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminAuditLogListResponse",
+        "type": "object"
+      },
       "ArtifactDownloadMeta": {
         "description": "다운로드 가능한 정본 산출물 가용 여부 요약.",
         "properties": {
@@ -545,6 +632,63 @@
         ]
       }
     },
+    "/v1/documents/admin/audit-logs": {
+      "get": {
+        "description": "최신순으로 기록된 관리자 감사 로그(재투입·좀비 회수·보존기간 정리)를 반환한다.",
+        "operationId": "list_admin_audit_logs_v1_documents_admin_audit_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuditLogListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "관리자 민감 작업 감사 이력 조회 (관리자 권한 전용)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/v1/documents/jobs": {
       "get": {
         "description": "상태 필터 및 RFC 8288 Link 페이지네이션으로 도큐먼트 작업 목록을 반환한다.",
@@ -618,7 +762,7 @@
         ]
       },
       "post": {
-        "description": "PDF 문서를 업로드하고 멱등성·페이로드 지문·용량·매직 헤더 검증 후 비동기 큐에 적재한다.",
+        "description": "PDF 문서를 검증·저장하고 멱등 등록 후 비동기 처리 큐에 적재한다.",
         "operationId": "submit_document_job_v1_documents_jobs_post",
         "parameters": [
           {
@@ -802,7 +946,7 @@
     },
     "/v1/documents/jobs/{job_id}/redrive": {
       "post": {
-        "description": "`dead_letter` 작업을 `queued`로 재투입한다. `If-Match`가 오래된 ETag이면 412 Precondition Failed를 반환한다.",
+        "description": "`dead_letter` 작업을 `queued`로 재투입하고 감사 로그를 같은 트랜잭션에 원자 기록한다.",
         "operationId": "redrive_dead_letter_job_v1_documents_jobs__job_id__redrive_post",
         "parameters": [
           {
@@ -812,6 +956,23 @@
             "schema": {
               "title": "Job Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
             }
           },
           {
@@ -853,7 +1014,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "실패 격리 대기열 작업 수동 재투입 (관리자 권한 + If-Match 업데이트 손실 방지)",
+        "summary": "실패 격리 대기열 작업 수동 재투입 (관리자 권한 + 동일 트랜잭션 감사 로그 + If-Match)",
         "tags": [
           "documents"
         ]

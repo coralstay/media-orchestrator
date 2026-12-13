@@ -66,7 +66,7 @@ def test_proto3_contract_follows_google_aip_and_style_guide() -> None:
 def test_rabbitmq_dlx_queue_topology_contract_matches_between_gateway_and_worker() -> None:
     """게이트웨이 발행 큐와 워커 소비 큐의 DLX 인자가 정확히 일치해 AMQP 406 PRECONDITION_FAILED를 방지한다."""
     from document_worker.celery_app import DOCUMENT_QUEUES
-    from gateway_fastapi.dispatcher import GATEWAY_DOCUMENT_QUEUES
+    from gateway_fastapi.task_dispatcher import GATEWAY_DOCUMENT_QUEUES
 
     gw_map = {q.name: (q.exchange.name, q.routing_key, q.queue_arguments) for q in GATEWAY_DOCUMENT_QUEUES}
     wk_map = {q.name: (q.exchange.name, q.routing_key, q.queue_arguments) for q in DOCUMENT_QUEUES}

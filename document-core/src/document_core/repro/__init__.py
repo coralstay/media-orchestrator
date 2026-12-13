@@ -13,7 +13,7 @@
 # [확인] document-core/tests/test_repro_bundle.py에서 번들 생성·검증·TarSlip 차단·오프라인 재현을 확인한다.
 # [한계] 입력 원본이 매우 큰 경우(기본 25MiB 초과) 원본 바이트 첨부 대신 SHA-256 포인터만 기록할 수 있다.
 """운영 실패 재현 번들 패키징 및 오프라인 재현 패키지."""
-from document_core.repro.bundle import (
+from document_core.repro.failure_bundle import (
     ReplayOutcome,
     create_repro_bundle,
     inspect_repro_bundle,

@@ -22,7 +22,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from document_core.repro.bundle import inspect_repro_bundle, replay_repro_bundle
+from document_core.repro.failure_bundle import inspect_repro_bundle, replay_repro_bundle
 
 __all__ = ["main"]
 

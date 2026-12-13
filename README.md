@@ -128,6 +128,7 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 
 | 문서 | 내용 |
 | :--- | :--- |
+| [손으로 타이핑하며 배우는 코드 학습 순서 가이드](docs/LEARNING_TYPING_GUIDE.md) | 의존성 0인 계약·코어부터 게이트웨이·워커·인프라까지 29개 파일 단계별 타이핑 순서와 검증 명령 |
 | [Python 9계층 테스트 & 아키텍처 피트니스 학습 가이드](docs/architecture/PYTHON_TESTING_AND_ARCHITECTURE_FITNESS.md) | Java(`JUnit`·`ArchUnit`·`Testcontainers`·`PIT`·`JaCoCo`) ↔ Python 9계층 테스트 설계 이유와 적용 기준 |
 | [API 표준(`HTTP/1.1·2·3`·`REST`·`Protobuf·gRPC`) & `STRIDE` 위협 모델](docs/architecture/API_STANDARDS_AND_STRIDE.md) | IETF RFC 9110~9114·9457·8288, 리처드슨 Level 3, 제로 트러스트 인증 분리, `DocumentEngineService` gRPC 및 STRIDE 방어표 |
 | [데이터베이스 제3정규형(`3NF`) 설계 명세서](docs/architecture/DATABASE_3NF_DESIGN.md) | 1NF→2NF→3NF 정규화 9개 테이블 ERD, 이행 종속 제거 및 `etag_version` 낙관적 동시성 제어 |
@@ -135,6 +136,7 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 | [아키텍처 결정 기록 (ADR)](docs/architecture/ARCHITECTURE_DECISIONS.md) | 7가지 핵심 설계 결정(`Why · How · Verify · Limit`) |
 | [로깅 · 관측성 · 이상 탐지 가이드](docs/operations/LOGGING_AND_OBSERVABILITY.md) | 구조화 JSON 로그 스키마, `Prometheus` 7대 이상·보안 알림 규칙 |
 | [온프레미스 · 폐쇄망 · GPU · GCP 배포 가이드](docs/operations/DEPLOYMENT_AND_ONPREM_GUIDE.md) | 현장 설치 패키지 제작·검수, `CUDA/MIG/MPS/vLLM` 자원 분할, `GCP Terraform` 배포 |
+| [실무 10대 장애 유형 및 방어 코드 매트릭스](docs/operations/PRODUCTION_FAILURE_DEFENSES.md) | 좀비 작업 회수·ShedLock 분산 잠금·CleanupBudget·vLLM 회로 차단기·PDF 폭탄·로그 비밀 마스킹·관리자 감사 로그 |
 | [운영 장애 대응 런북](docs/operations/INCIDENT_RUNBOOK.md) | 실패율 급등·DLQ 적체·지연·메모리 폭주·vLLM 과부하·보안 공격 급증 대응 절차 |
 | [참고 도서·공식 문서 목록](references/MANIFEST.md) | 설계에 반영한 도서 44종, 공식 문서 35종, 오픈소스 34종 카탈로그 |
 

@@ -215,7 +215,7 @@ resource "google_compute_instance" "compose_host" {
 
   metadata = {
     block-project-ssh-keys = "true"
-    enable_oslogin         = "TRUE"
+    enable-oslogin         = "TRUE"
   }
 }
 

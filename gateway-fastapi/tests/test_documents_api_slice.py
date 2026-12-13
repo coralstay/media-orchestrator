@@ -23,9 +23,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gateway_fastapi.app import create_app
-from gateway_fastapi.dispatcher import InMemoryTaskDispatcher
 from gateway_fastapi.http_standards import PROBLEM_JSON_MEDIA_TYPE
 from gateway_fastapi.routes.documents import GatewayContainer
+from gateway_fastapi.task_dispatcher import InMemoryTaskDispatcher
 from media_contracts.document.v1 import DocumentJobState, ErrorCategory, OutputFormat, PageQualitySummary
 from media_platform.db.repository import ArtifactRecord, DocumentJobRepository, create_db_engine, create_session_factory
 from media_platform.settings import AuthMode, PlatformSettings
@@ -286,7 +286,7 @@ def test_public_v1_health_inline_dispatcher_and_gcs_least_privilege_healthcheck(
     import subprocess
     import sys
 
-    from gateway_fastapi.dispatcher import InlineSubprocessTaskDispatcher
+    from gateway_fastapi.task_dispatcher import InlineSubprocessTaskDispatcher
     from media_platform.storage import GcsStorage
 
     client, _, _ = _build_slice_client(tmp_path)

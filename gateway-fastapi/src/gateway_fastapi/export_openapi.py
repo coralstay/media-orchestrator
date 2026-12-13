@@ -21,8 +21,8 @@ import tempfile
 from pathlib import Path
 
 from gateway_fastapi.app import create_app
-from gateway_fastapi.dispatcher import InMemoryTaskDispatcher
 from gateway_fastapi.routes.documents import GatewayContainer
+from gateway_fastapi.task_dispatcher import InMemoryTaskDispatcher
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
 from media_platform.settings import PlatformSettings
 from media_platform.storage import LocalFilesystemStorage

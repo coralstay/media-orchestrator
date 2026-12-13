@@ -21,87 +21,87 @@ import json
 import sys
 import traceback
 from pathlib import Path
+from typing import Any
 
-from document_core.pipeline.orchestrator import DocumentPipeline, write_canonical_artifacts
+from document_core.pipeline.orchestrator import (
+    ArtifactPaths,
+    DocumentPipeline,
+    PipelineOutput,
+    write_canonical_artifacts,
+)
 from document_core.shared.atomic_io import atomic_write_text
 from document_core.shared.errors import DocumentCoreError
 from media_contracts.document.v1 import DocumentProcessingOptions, ErrorCategory
 
 
-def _run_payload(request_path: Path, response_path: Path) -> int:
-    req = json.loads(request_path.read_text(encoding="utf-8"))
-    pdf_path = Path(req["pdf_path"])
-    output_dir = Path(req["output_dir"])
-    job_id = str(req["job_id"])
-    source_filename = str(req["source_filename"])
-    options = DocumentProcessingOptions.model_validate(req["options"])
-    vllm_base_url = str(req.get("vllm_base_url") or "http://localhost:8000")
-    vllm_api_key = req.get("vllm_api_key") or None
+def _write_json_response(response_path: Path, payload: dict[str, Any]) -> None:
+    """하위 프로세스 응답 JSON을 원자적으로 기록한다."""
+    atomic_write_text(response_path, json.dumps(payload, ensure_ascii=False))
 
-    pipeline = DocumentPipeline(vllm_base_url=vllm_base_url, vllm_api_key=vllm_api_key)
+
+def _build_error_payload(exc: Exception) -> dict[str, Any]:
+    """코어 도메인 예외 또는 미처리 예외를 워커 역직렬화 계약 사전으로 변환한다."""
+    stack_excerpt = traceback.format_exc()[-2000:]
+    if isinstance(exc, DocumentCoreError):
+        return {
+            "ok": False,
+            "error_category": exc.category.value,
+            "error_code": exc.error_code,
+            "error_message": exc.message,
+            "stage": exc.stage,
+            "page_number": exc.page_number,
+            "retry_after_seconds": exc.retry_after_seconds,
+            "stack_excerpt": stack_excerpt,
+        }
+    return {
+        "ok": False,
+        "error_category": ErrorCategory.PERMANENT.value,
+        "error_code": f"UNHANDLED_{type(exc).__name__.upper()}",
+        "error_message": str(exc) or type(exc).__name__,
+        "stage": "core_subprocess",
+        "page_number": None,
+        "retry_after_seconds": None,
+        "stack_excerpt": stack_excerpt,
+    }
+
+
+def _build_success_payload(output: PipelineOutput, artifact_paths: ArtifactPaths) -> dict[str, Any]:
+    """성공적으로 생성된 정본 문서 요약과 산출물 경로를 응답 사전으로 조립한다."""
+    return {
+        "ok": True,
+        "engine_version": output.document.engine_version,
+        "pages": [page.quality.model_dump() for page in output.document.pages],
+        "stages": [stage.model_dump() for stage in output.document.stages],
+        "artifacts": {
+            "portable_markdown": str(artifact_paths.markdown_path) if artifact_paths.markdown_path else None,
+            "json": str(artifact_paths.json_path) if artifact_paths.json_path else None,
+            "chunks": str(artifact_paths.chunks_path) if artifact_paths.chunks_path else None,
+            "report": str(artifact_paths.report_path) if artifact_paths.report_path else None,
+        },
+    }
+
+
+def _run_payload(request_path: Path, response_path: Path) -> int:
+    """요청 JSON을 읽어 파이프라인을 실행하고 성공(0) 또는 오류(1) 응답 파일을 기록한다."""
+    req = json.loads(request_path.read_text(encoding="utf-8"))
+    options = DocumentProcessingOptions.model_validate(req["options"])
+    pipeline = DocumentPipeline(
+        vllm_base_url=str(req.get("vllm_base_url") or "http://localhost:8000"),
+        vllm_api_key=req.get("vllm_api_key") or None,
+    )
     try:
         output = pipeline.process(
-            pdf_path,
-            job_id=job_id,
+            Path(req["pdf_path"]),
+            job_id=str(req["job_id"]),
             options=options,
-            source_filename=source_filename,
+            source_filename=str(req["source_filename"]),
         )
-        artifact_paths = write_canonical_artifacts(output, output_dir, options)
-    except DocumentCoreError as exc:
-        atomic_write_text(
-            response_path,
-            json.dumps(
-                {
-                    "ok": False,
-                    "error_category": exc.category.value,
-                    "error_code": exc.error_code,
-                    "error_message": exc.message,
-                    "stage": exc.stage,
-                    "page_number": exc.page_number,
-                    "retry_after_seconds": exc.retry_after_seconds,
-                    "stack_excerpt": traceback.format_exc()[-2000:],
-                },
-                ensure_ascii=False,
-            ),
-        )
-        return 1
+        artifact_paths = write_canonical_artifacts(output, Path(req["output_dir"]), options)
     except Exception as exc:
-        atomic_write_text(
-            response_path,
-            json.dumps(
-                {
-                    "ok": False,
-                    "error_category": ErrorCategory.PERMANENT.value,
-                    "error_code": f"UNHANDLED_{type(exc).__name__.upper()}",
-                    "error_message": str(exc) or type(exc).__name__,
-                    "stage": "core_subprocess",
-                    "page_number": None,
-                    "retry_after_seconds": None,
-                    "stack_excerpt": traceback.format_exc()[-2000:],
-                },
-                ensure_ascii=False,
-            ),
-        )
+        _write_json_response(response_path, _build_error_payload(exc))
         return 1
 
-    atomic_write_text(
-        response_path,
-        json.dumps(
-            {
-                "ok": True,
-                "engine_version": output.document.engine_version,
-                "pages": [p.quality.model_dump() for p in output.document.pages],
-                "stages": [s.model_dump() for s in output.document.stages],
-                "artifacts": {
-                    "portable_markdown": str(artifact_paths.markdown_path) if artifact_paths.markdown_path else None,
-                    "json": str(artifact_paths.json_path) if artifact_paths.json_path else None,
-                    "chunks": str(artifact_paths.chunks_path) if artifact_paths.chunks_path else None,
-                    "report": str(artifact_paths.report_path) if artifact_paths.report_path else None,
-                },
-            },
-            ensure_ascii=False,
-        ),
-    )
+    _write_json_response(response_path, _build_success_payload(output, artifact_paths))
     return 0
 
 

@@ -22,8 +22,8 @@ import pymupdf
 import pytest
 
 from document_core.pipeline.portable_markdown import validate_portable_markdown
-from document_core.repro.bundle import replay_repro_bundle
-from document_worker.processor import DocumentJobProcessor, compute_backoff_seconds
+from document_core.repro.failure_bundle import replay_repro_bundle
+from document_worker.job_processor import DocumentJobProcessor, compute_backoff_seconds
 from media_contracts.document.v1 import DocumentJobState, DocumentProcessingOptions, VlmBackend
 from media_platform.db.repository import DocumentJobRepository, NewDocumentJob, create_db_engine, create_session_factory
 from media_platform.settings import PlatformSettings
@@ -162,7 +162,7 @@ def test_subprocess_runner_and_isolation_error_reconstruction(tmp_path: Path) ->
     import json
 
     from document_core.shared.errors import PermanentDocumentError, SecurityRejectedError, TransientDocumentError
-    from document_worker.isolation import RedisConcurrencyLimiter, _rebuild_core_error
+    from document_worker.process_isolation import RedisConcurrencyLimiter, _rebuild_core_error
     from document_worker.subprocess_runner import main as runner_main
     from media_contracts.document.v1 import ErrorCategory
 
@@ -292,7 +292,7 @@ def test_celery_task_process_document_handles_success_retry_and_dlq_reject(
     from celery.exceptions import Reject
 
     from document_worker import tasks as worker_tasks
-    from document_worker.processor import ProcessorOutcome
+    from document_worker.job_processor import ProcessorOutcome
     from media_platform.settings import get_settings
 
     # 1) _get_processor 지연 초기화 검증

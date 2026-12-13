@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import base64
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,7 +30,7 @@ from document_core.shared.errors import InferenceBoundaryError, PermanentDocumen
 from document_core.vlm.ports import VlmCallResult
 from media_contracts.document.v1.schemas import ErrorCategory
 
-__all__ = ["VllmOpenAiClient"]
+__all__ = ["VllmCircuitBreaker", "VllmOpenAiClient"]
 
 _TRANSIENT_HTTP_STATUSES: Final[frozenset[int]] = frozenset({408, 429, 500, 502, 503, 504})
 
@@ -90,8 +91,53 @@ def _extract_choice_text(payload: dict[str, Any]) -> str:
     return str(content)
 
 
+class VllmCircuitBreaker:  # ---- 1
+    """연속 일시 장애 시 vLLM 호출을 즉시 차단(Fail-Fast)하는 스레드 안전 회로 차단기."""
+
+    def __init__(self, *, failure_threshold: int = 5, recovery_timeout_seconds: float = 30.0) -> None:
+        self._failure_threshold = max(1, failure_threshold)
+        self._recovery_timeout_seconds = max(0.1, recovery_timeout_seconds)
+        self._consecutive_failures = 0
+        self._opened_until = 0.0
+        self._lock = threading.Lock()
+
+    @property
+    def state(self) -> str:
+        with self._lock:
+            if self._opened_until <= 0.0:
+                return "closed"
+            return "open" if time.monotonic() < self._opened_until else "half_open"
+
+    def ensure_allowed(self) -> None:
+        """회로가 열려 있으면 남은 쿨다운 시간과 함께 즉시 VLM_CIRCUIT_OPEN 오류를 발생시킨다."""
+        with self._lock:
+            now = time.monotonic()
+            if self._opened_until > now:
+                remaining = round(self._opened_until - now, 2)
+                raise InferenceBoundaryError(
+                    f"vLLM 회로 차단기가 열려 있습니다({remaining}초 후 재시도 가능).",
+                    error_code="VLM_CIRCUIT_OPEN",
+                    category=ErrorCategory.TRANSIENT,
+                    stage="vlm",
+                    retry_after_seconds=remaining,
+                )
+
+    def record_success(self) -> None:
+        """호출 성공 시 실패 카운터를 초기화하고 회로를 닫는다."""
+        with self._lock:
+            self._consecutive_failures = 0
+            self._opened_until = 0.0
+
+    def record_transient_failure(self) -> None:
+        """일시 장애 누적 시 임계치 도달 여부를 판정하고 회로를 개방한다."""
+        with self._lock:
+            self._consecutive_failures += 1
+            if self._consecutive_failures >= self._failure_threshold:
+                self._opened_until = time.monotonic() + self._recovery_timeout_seconds
+
+
 @dataclass(slots=True)
-class VllmOpenAiClient:  # ---- 1
+class VllmOpenAiClient:  # ---- 2
     """vLLM OpenAI 호환 `/v1/chat/completions` 엔드포인트용 VlmClient 구현체."""
 
     base_url: str = "http://localhost:8000"
@@ -102,6 +148,7 @@ class VllmOpenAiClient:  # ---- 1
     temperature: float = 0.0
     max_tokens: int = 4096
     transport: httpx.BaseTransport | None = field(default=None, repr=False)
+    circuit_breaker: VllmCircuitBreaker | None = field(default=None, repr=False)
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -109,7 +156,7 @@ class VllmOpenAiClient:  # ---- 1
             headers["Authorization"] = f"Bearer {self.api_key}"
         return headers
 
-    def _raise_for_http_error(self, response: httpx.Response) -> None:  # ---- 2
+    def _raise_for_http_error(self, response: httpx.Response) -> None:  # ---- 3
         status = response.status_code
         snippet = response.text[:240].strip()
         if status in _TRANSIENT_HTTP_STATUSES:
@@ -126,23 +173,7 @@ class VllmOpenAiClient:  # ---- 1
             stage="vlm",
         )
 
-    def call_prompt(
-        self,
-        prompt: str,
-        *,
-        image: Path | None = None,
-        thinking_budget: int = 0,
-    ) -> VlmCallResult:
-        """vLLM 서버에 단일 채팅 완성 요청을 보내고 VlmCallResult로 정규화해 반환한다."""
-        _ = thinking_budget
-        endpoint = f"{self.base_url.rstrip('/')}/v1/chat/completions"
-        payload = _build_chat_payload(
-            model=self.model,
-            prompt=prompt,
-            image=image,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        )
+    def _send_http_request(self, endpoint: str, payload: dict[str, Any]) -> tuple[httpx.Response, float]:
         timeout = httpx.Timeout(
             connect=self.connect_timeout_seconds,
             read=self.timeout_seconds,
@@ -154,20 +185,47 @@ class VllmOpenAiClient:  # ---- 1
             with httpx.Client(timeout=timeout, transport=self.transport) as client:
                 response = client.post(endpoint, json=payload, headers=self._headers())
         except (httpx.TimeoutException, httpx.TransportError) as exc:
+            if self.circuit_breaker is not None:
+                self.circuit_breaker.record_transient_failure()
             raise InferenceBoundaryError(
                 f"vLLM 추론 서버 연결·타임아웃 실패: {exc}",
                 error_code="VLM_NETWORK_TIMEOUT",
                 category=ErrorCategory.TRANSIENT,
                 stage="vlm",
             ) from exc
-        elapsed = time.perf_counter() - started
+        return response, time.perf_counter() - started
 
+    def call_prompt(
+        self,
+        prompt: str,
+        *,
+        image: Path | None = None,
+        thinking_budget: int = 0,
+    ) -> VlmCallResult:
+        """vLLM 서버에 단일 채팅 완성 요청을 보내고 VlmCallResult로 정규화해 반환한다."""
+        _ = thinking_budget
+        if self.circuit_breaker is not None:
+            self.circuit_breaker.ensure_allowed()
+
+        endpoint = f"{self.base_url.rstrip('/')}/v1/chat/completions"
+        payload = _build_chat_payload(
+            model=self.model,
+            prompt=prompt,
+            image=image,
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+        )
+        response, elapsed = self._send_http_request(endpoint, payload)
         if response.status_code >= 400:
+            if self.circuit_breaker is not None and response.status_code in _TRANSIENT_HTTP_STATUSES:
+                self.circuit_breaker.record_transient_failure()
             self._raise_for_http_error(response)
 
         try:
             body = response.json()
         except ValueError as exc:
+            if self.circuit_breaker is not None:
+                self.circuit_breaker.record_transient_failure()
             raise InferenceBoundaryError(
                 f"vLLM 응답 JSON 파싱 실패: {exc}",
                 error_code="VLM_INVALID_JSON",
@@ -176,6 +234,8 @@ class VllmOpenAiClient:  # ---- 1
             ) from exc
 
         text = _extract_choice_text(body)
+        if self.circuit_breaker is not None:
+            self.circuit_breaker.record_success()
         usage = body.get("usage", {}) if isinstance(body, dict) else {}
         prompt_tokens = int(usage.get("prompt_tokens", 0) or 0)
         completion_tokens = int(usage.get("completion_tokens", 0) or 0)
@@ -190,9 +250,11 @@ class VllmOpenAiClient:  # ---- 1
 
 
 # ======== 노트 ========
-# 1 테스트 가능한 httpx 전송 계층 주입
+# 1 회로 차단기(Circuit Breaker)
+#   설명: GPU 추론 서버가 연속 장애 상태일 때 워커 스레드가 60초 타임아웃마다 묶이는 연쇄 장애를 즉시 차단(VLM_CIRCUIT_OPEN)한다.
+# 2 테스트 가능한 httpx 전송 계층 주입
 #   설명: transport 필드로 httpx.MockTransport를 주입할 수 있어 실제 GPU 없이도 모든 HTTP 오류·타임아웃 경로를 단위 검증한다.
 #   관련: 『유닛 테스팅 단위 테스트』 Ch.5
-# 2 상태 코드별 일시/영구 오류 분리
+# 3 상태 코드별 일시/영구 오류 분리
 #   설명: 429(과부하)·5xx는 Retry-After와 함께 Transient로 승격해 지수 백오프 재시도하고, 400/401/404는 Permanent로 즉시 실패 격리한다.
 #   관련: 『HTTP 완벽 가이드』, 『Building Secure and Reliable Systems』 Ch.17

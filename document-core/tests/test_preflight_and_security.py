@@ -104,3 +104,11 @@ def test_preflight_rejects_spoofed_truncated_and_obfuscated_dangerous_pdfs(tmp_p
     report = run_pdf_preflight(hex_obfuscated, audit_opts)
     assert "/JavaScript" in report.dangerous_tags
     assert len(report.sha256) == 64
+
+    bomb_pdf = tmp_path / "filter_bomb.pdf"
+    bomb_pdf.write_bytes(
+        b"%PDF-1.7\n1 0 obj\n<< /Filter [/FlateDecode /FlateDecode /FlateDecode /FlateDecode /FlateDecode] >>\nendobj\n%%EOF\n"
+    )
+    with pytest.raises(ResourceLimitError) as bomb_exc:
+        run_pdf_preflight(bomb_pdf, opts)
+    assert bomb_exc.value.error_code == "DOC_PDF_DECOMPRESSION_BOMB"

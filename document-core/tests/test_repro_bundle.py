@@ -23,12 +23,12 @@ from pathlib import Path
 import pytest
 
 from document_core.pipeline.orchestrator import DocumentPipeline
-from document_core.repro.bundle import (
+from document_core.repro.failure_bundle import (
     create_repro_bundle,
     inspect_repro_bundle,
     replay_repro_bundle,
 )
-from document_core.repro.cli import main as repro_cli_main
+from document_core.repro.replay_cli import main as repro_cli_main
 from document_core.shared.errors import SecurityRejectedError
 from media_contracts.document.v1 import DocumentProcessingOptions, ErrorCategory
 

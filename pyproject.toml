@@ -58,7 +58,7 @@ dev = [
 ]
 
 [project.scripts]
-doc-repro = "document_core.repro.cli:main"
+doc-repro = "document_core.repro.replay_cli:main"
 
 [tool.setuptools]
 packages = [
@@ -155,6 +155,7 @@ ignore = ["E501", "RUF001", "RUF002", "RUF003"]
 "platform/alembic/**/*.py" = ["ERA001"]
 "tests/**/*.py" = ["ERA001", "S101", "S105", "S106", "S108"]
 "deploy/**/*.py" = ["ERA001", "S603", "S607"]
+"scripts/**/*.py" = ["ERA001"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

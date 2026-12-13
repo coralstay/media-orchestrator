@@ -22,15 +22,16 @@ import random
 import socket
 import tempfile
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import psutil
 
-from document_core.repro.bundle import create_repro_bundle
+from document_core.repro.failure_bundle import create_repro_bundle
 from document_core.shared.errors import DocumentCoreError
-from document_worker.isolation import IsolatedExecutionResult, RedisConcurrencyLimiter, run_core_isolated
+from document_worker.process_isolation import IsolatedExecutionResult, RedisConcurrencyLimiter, run_core_isolated
 from media_contracts.document.v1 import (
     DocumentJobState,
     DocumentProcessingOptions,
@@ -155,62 +156,55 @@ class DocumentJobProcessor:  # ---- 2
             )
         metrics.worker_peak_rss_mb.set(peak_rss_mb)
 
-    def _handle_failure(self, ctx: _FailureContext) -> ProcessorOutcome:
-        metrics = get_metrics()
-        peak_rss = round(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024), 2)
+    def _schedule_retry(self, ctx: _FailureContext, *, peak_rss_mb: float) -> ProcessorOutcome:
+        """일시 오류에 지수 백오프 대기를 계산하고 작업을 RETRYING 상태로 전이한다."""
         error = ctx.error
-        can_retry = error.is_retryable and ctx.attempt_no <= self._settings.worker_max_retries
-
-        if can_retry:
-            delay = compute_backoff_seconds(
-                ctx.attempt_no,
-                base_delay_seconds=self._settings.worker_retry_base_delay_seconds,
-                retry_after_seconds=error.retry_after_seconds,
-            )
-            self._repo.finish_attempt(
-                ctx.job_id,
-                ctx.attempt_no,
-                status="retrying",
-                duration_ms=ctx.duration_ms,
-                peak_rss_mb=peak_rss,
-                error_category=error.category,
-                error_code=error.error_code,
-                error_message=error.message,
-            )
-            self._repo.transition_state(
-                ctx.job_id,
-                DocumentJobState.RETRYING,
-                error_category=error.category,
-                error_code=error.error_code,
-                error_message=error.message,
-            )
-            metrics.retries.labels(error_code=error.error_code).inc()
-            _LOG.warning(
-                "document_job_retrying",
-                job_id=ctx.job_id,
-                trace_id=ctx.trace_id,
-                attempt=ctx.attempt_no,
-                error_code=error.error_code,
-                delay_seconds=delay,
-            )
-            return ProcessorOutcome(
-                job_id=ctx.job_id,
-                final_state=DocumentJobState.RETRYING,
-                should_retry=True,
-                retry_delay_seconds=delay,
-                error_code=error.error_code,
-            )
-
-        target_state = (
-            DocumentJobState.REJECTED
-            if error.category == ErrorCategory.SECURITY_BLOCKED
-            else DocumentJobState.DEAD_LETTER
+        delay = compute_backoff_seconds(
+            ctx.attempt_no,
+            base_delay_seconds=self._settings.worker_retry_base_delay_seconds,
+            retry_after_seconds=error.retry_after_seconds,
         )
+        self._repo.finish_attempt(
+            ctx.job_id,
+            ctx.attempt_no,
+            status="retrying",
+            duration_ms=ctx.duration_ms,
+            peak_rss_mb=peak_rss_mb,
+            error_category=error.category,
+            error_code=error.error_code,
+            error_message=error.message,
+        )
+        self._repo.transition_state(
+            ctx.job_id,
+            DocumentJobState.RETRYING,
+            error_category=error.category,
+            error_code=error.error_code,
+            error_message=error.message,
+        )
+        get_metrics().retries.labels(error_code=error.error_code).inc()
+        _LOG.warning(
+            "document_job_retrying",
+            job_id=ctx.job_id,
+            trace_id=ctx.trace_id,
+            attempt=ctx.attempt_no,
+            error_code=error.error_code,
+            delay_seconds=delay,
+        )
+        return ProcessorOutcome(
+            job_id=ctx.job_id,
+            final_state=DocumentJobState.RETRYING,
+            should_retry=True,
+            retry_delay_seconds=delay,
+            error_code=error.error_code,
+        )
+
+    def _upload_repro_bundle(self, ctx: _FailureContext) -> str:
+        """실패 재현 번들(.tar.gz)을 생성해 스토리지에 업로드하고 DB에 기록한다."""
         bundle_archive = ctx.work_dir / f"{ctx.job_id}_repro_bundle.tar.gz"
         bundle_path, manifest = create_repro_bundle(
             bundle_archive,
             job_id=ctx.job_id,
-            error=error,
+            error=ctx.error,
             options=ctx.options,
             source_filename=ctx.source_filename,
             input_pdf_path=ctx.local_pdf,
@@ -225,12 +219,23 @@ class DocumentJobProcessor:  # ---- 2
             error_category=manifest.error_category,
             error_code=manifest.error_code,
         )
+        return repro_key
+
+    def _finalize_terminal_failure(self, ctx: _FailureContext, *, peak_rss_mb: float) -> ProcessorOutcome:
+        """재시도 불가(보안 차단·영구 오류) 실패를 번들 업로드와 함께 종료 상태로 기록한다."""
+        error = ctx.error
+        target_state = (
+            DocumentJobState.REJECTED
+            if error.category == ErrorCategory.SECURITY_BLOCKED
+            else DocumentJobState.DEAD_LETTER
+        )
+        repro_key = self._upload_repro_bundle(ctx)
         self._repo.finish_attempt(
             ctx.job_id,
             ctx.attempt_no,
             status=target_state.value,
             duration_ms=ctx.duration_ms,
-            peak_rss_mb=peak_rss,
+            peak_rss_mb=peak_rss_mb,
             error_category=error.category,
             error_code=error.error_code,
             error_message=error.message,
@@ -242,6 +247,7 @@ class DocumentJobProcessor:  # ---- 2
             error_code=error.error_code,
             error_message=error.message,
         )
+        metrics = get_metrics()
         metrics.jobs_completed.labels(final_state=target_state.value, error_category=error.category.value).inc()
         if error.category == ErrorCategory.SECURITY_BLOCKED:
             metrics.security_blocks.labels(error_code=error.error_code).inc()
@@ -263,8 +269,79 @@ class DocumentJobProcessor:  # ---- 2
             repro_bundle_key=repro_key,
         )
 
+    def _handle_failure(self, ctx: _FailureContext) -> ProcessorOutcome:
+        """오류 성격과 시도 횟수에 따라 재시도 예약 또는 최종 실패(번들 생성)로 분기한다."""
+        peak_rss_mb = round(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024), 2)
+        if ctx.error.is_retryable and ctx.attempt_no <= self._settings.worker_max_retries:
+            return self._schedule_retry(ctx, peak_rss_mb=peak_rss_mb)
+        return self._finalize_terminal_failure(ctx, peak_rss_mb=peak_rss_mb)
+
+    def _run_isolated_core(
+        self,
+        *,
+        local_pdf: Path,
+        work_dir: Path,
+        job_id: str,
+        source_filename: str,
+        options: DocumentProcessingOptions,
+    ) -> IsolatedExecutionResult:
+        """필요 시 VLM 동시성 세마포어를 획득한 뒤 격리 하위 프로세스에서 코어를 실행한다."""
+        limiter_ctx = self._vlm_limiter.acquire() if options.vlm_backend == VlmBackend.VLLM else nullcontext()
+        with limiter_ctx:
+            return run_core_isolated(
+                pdf_path=local_pdf,
+                work_dir=work_dir,
+                job_id=job_id,
+                source_filename=source_filename,
+                options=options,
+                timeout_seconds=self._settings.worker_subprocess_timeout_seconds,
+                vllm_base_url=self._settings.vllm_base_url,
+                vllm_api_key=self._settings.vllm_api_key,
+            )
+
+    def _complete_job_success(
+        self,
+        *,
+        job_id: str,
+        trace_id: str,
+        attempt_no: int,
+        exec_result: IsolatedExecutionResult,
+        elapsed_ms: float,
+    ) -> ProcessorOutcome:
+        """산출물 4종 업로드·DB 성공 커밋·Prometheus 지표 기록을 일괄 마무리한다."""
+        artifact_records = self._upload_artifacts(job_id, exec_result)
+        peak_rss_mb = _peak_rss_mb_from_stages(exec_result.stages)
+        pages = [PageQualitySummary.model_validate(page) for page in exec_result.pages]
+
+        self._repo.record_success(
+            job_id,
+            engine_version=exec_result.engine_version,
+            pages=pages,
+            artifacts=artifact_records,
+            total_duration_ms=elapsed_ms,
+            peak_rss_mb=peak_rss_mb,
+        )
+        self._repo.finish_attempt(
+            job_id,
+            attempt_no,
+            status="succeeded",
+            duration_ms=elapsed_ms,
+            peak_rss_mb=peak_rss_mb,
+        )
+        self._record_stage_metrics(exec_result.stages, peak_rss_mb)
+        get_metrics().jobs_completed.labels(final_state="succeeded", error_category="none").inc()
+        _LOG.info(
+            "document_job_succeeded",
+            job_id=job_id,
+            trace_id=trace_id,
+            pages=len(pages),
+            duration_ms=round(elapsed_ms, 2),
+            peak_rss_mb=peak_rss_mb,
+        )
+        return ProcessorOutcome(job_id=job_id, final_state=DocumentJobState.SUCCEEDED)
+
     def process_job(self, *, job_id: str, trace_id: str) -> ProcessorOutcome:
-        """단일 도큐먼트 작업을 원자 선점·격리 실행하고 성공 산출물 또는 실패 재현 번들을 영속화한다."""
+        """단일 도큐먼트 작업을 원자 선점 → 다운로드 → 격리 실행 → 성공/실패 영속화 순서로 처리한다."""
         metrics = get_metrics()
         claim = self._repo.claim_job_for_execution(job_id, worker_hostname=self._hostname)
         if not claim.claimed:
@@ -278,7 +355,6 @@ class DocumentJobProcessor:  # ---- 2
             return ProcessorOutcome(job_id=job_id, final_state=DocumentJobState(claim.row.state))
 
         row = claim.row
-        attempt_no = claim.attempt_number
         options = row.to_processing_options()
         if row.queue_wait_ms is not None:
             metrics.queue_wait_seconds.observe(row.queue_wait_ms / 1000.0)
@@ -297,76 +373,35 @@ class DocumentJobProcessor:  # ---- 2
                 local_pdf.write_bytes(self._storage.get_bytes(row.input_storage_key))
 
                 try:
-                    if options.vlm_backend == VlmBackend.VLLM:
-                        with self._vlm_limiter.acquire():
-                            exec_result = run_core_isolated(
-                                pdf_path=local_pdf,
-                                work_dir=work_dir,
-                                job_id=job_id,
-                                source_filename=row.source_filename,
-                                options=options,
-                                timeout_seconds=self._settings.worker_subprocess_timeout_seconds,
-                                vllm_base_url=self._settings.vllm_base_url,
-                                vllm_api_key=self._settings.vllm_api_key,
-                            )
-                    else:
-                        exec_result = run_core_isolated(
-                            pdf_path=local_pdf,
-                            work_dir=work_dir,
-                            job_id=job_id,
-                            source_filename=row.source_filename,
-                            options=options,
-                            timeout_seconds=self._settings.worker_subprocess_timeout_seconds,
-                            vllm_base_url=self._settings.vllm_base_url,
-                            vllm_api_key=self._settings.vllm_api_key,
-                        )
+                    exec_result = self._run_isolated_core(
+                        local_pdf=local_pdf,
+                        work_dir=work_dir,
+                        job_id=job_id,
+                        source_filename=row.source_filename,
+                        options=options,
+                    )
                 except DocumentCoreError as exc:
-                    elapsed_ms = (time.perf_counter() - started) * 1000.0
                     return self._handle_failure(
                         _FailureContext(
                             job_id=job_id,
                             trace_id=trace_id,
-                            attempt_no=attempt_no,
+                            attempt_no=claim.attempt_number,
                             error=exc,
                             options=options,
                             source_filename=row.source_filename,
                             local_pdf=local_pdf,
                             work_dir=work_dir,
-                            duration_ms=elapsed_ms,
+                            duration_ms=(time.perf_counter() - started) * 1000.0,
                         )
                     )
 
-                artifact_records = self._upload_artifacts(job_id, exec_result)
-                elapsed_ms = (time.perf_counter() - started) * 1000.0
-                peak_rss_mb = _peak_rss_mb_from_stages(exec_result.stages)
-                pages = [PageQualitySummary.model_validate(p) for p in exec_result.pages]
-
-                self._repo.record_success(
-                    job_id,
-                    engine_version=exec_result.engine_version,
-                    pages=pages,
-                    artifacts=artifact_records,
-                    total_duration_ms=elapsed_ms,
-                    peak_rss_mb=peak_rss_mb,
-                )
-                self._repo.finish_attempt(
-                    job_id,
-                    attempt_no,
-                    status="succeeded",
-                    duration_ms=elapsed_ms,
-                    peak_rss_mb=peak_rss_mb,
-                )
-                self._record_stage_metrics(exec_result.stages, peak_rss_mb)
-                metrics.jobs_completed.labels(final_state="succeeded", error_category="none").inc()
-                _LOG.info(
-                    "document_job_succeeded",
+                return self._complete_job_success(
                     job_id=job_id,
                     trace_id=trace_id,
-                    pages=len(pages),
-                    duration_ms=round(elapsed_ms, 2),
-                    peak_rss_mb=peak_rss_mb,
+                    attempt_no=claim.attempt_number,
+                    exec_result=exec_result,
+                    elapsed_ms=(time.perf_counter() - started) * 1000.0,
                 )
-                return ProcessorOutcome(job_id=job_id, final_state=DocumentJobState.SUCCEEDED)
         finally:
             metrics.in_flight_jobs.dec()
 

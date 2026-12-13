@@ -20,16 +20,22 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile, status
-from pydantic import BaseModel, ConfigDict, Field
 
-from gateway_fastapi.dispatcher import TaskDispatcherPort
+from gateway_fastapi.document_presenters import (
+    ARTIFACT_CONTENT_TYPES,
+    AdminAuditLogItem,
+    AdminAuditLogListResponse,
+    ArtifactDownloadMeta,
+    DocumentJobListResponse,
+    DocumentJobResponse,
+    build_collection_links,
+    present_job_response,
+)
 from gateway_fastapi.http_standards import (
-    HypermediaLink,
     ProblemDetail,
     ProblemDetailError,
     enforce_api_auth,
@@ -37,6 +43,7 @@ from gateway_fastapi.http_standards import (
     format_link_header,
     matches_if_none_match,
 )
+from gateway_fastapi.task_dispatcher import TaskDispatcherPort
 from media_contracts.document.v1 import (
     DocumentJobState,
     DocumentProcessingOptions,
@@ -69,12 +76,12 @@ __all__ = [
 router = APIRouter(prefix="/v1/documents", tags=["documents"])
 _LOG = get_logger("gateway.documents")
 
-_ARTIFACT_CONTENT_TYPES: dict[OutputFormat, tuple[str, str]] = {
-    OutputFormat.PORTABLE_MARKDOWN: ("text/markdown; charset=utf-8", "document.pmd.md"),
-    OutputFormat.JSON: ("application/json; charset=utf-8", "document.json"),
-    OutputFormat.CHUNKS: ("application/x-ndjson; charset=utf-8", "chunks.jsonl"),
-    OutputFormat.REPORT: ("application/json; charset=utf-8", "report.json"),
-}
+_DEFAULT_OUTPUT_FORMATS: tuple[OutputFormat, ...] = (
+    OutputFormat.PORTABLE_MARKDOWN,
+    OutputFormat.JSON,
+    OutputFormat.CHUNKS,
+    OutputFormat.REPORT,
+)
 
 
 class GatewayContainer:
@@ -116,140 +123,18 @@ def require_admin_scope(
     return enforce_api_auth(request, container.settings, required_role="admin")
 
 
-class ArtifactDownloadMeta(BaseModel):
-    """다운로드 가능한 정본 산출물 가용 여부 요약."""
-
-    model_config = ConfigDict(frozen=True)
-
-    portable_markdown: bool = False
-    json_document: bool = False
-    chunks: bool = False
-    report: bool = False
-
-
-class DocumentJobResponse(BaseModel):
-    """도큐먼트 작업 상태·품질·지연·산출물·실패번들·HATEOAS 링크 응답 스키마."""
-
-    model_config = ConfigDict(frozen=True)
-
-    job_id: str
-    trace_id: str
-    state: DocumentJobState
-    etag: str
-    source_filename: str
-    source_sha256: str
-    source_size_bytes: int
-    extractor: str
-    vlm_backend: str
-    page_count: int | None = None
-    pages_passed: int | None = None
-    attempt_count: int = 0
-    artifacts: ArtifactDownloadMeta
-    has_repro_bundle: bool = False
-    repro_replay_command: str | None = None
-    error_category: str | None = None
-    error_code: str | None = None
-    error_message: str | None = None
-    queue_wait_ms: float | None = None
-    total_duration_ms: float | None = None
-    peak_rss_mb: float | None = None
-    created_at: datetime
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
-    links: dict[str, HypermediaLink] = Field(default_factory=dict)
-
-
-class DocumentJobListResponse(BaseModel):
-    """작업 목록 페이지네이션 및 하이퍼미디어 링크 응답 스키마."""
-
-    model_config = ConfigDict(frozen=True)
-
-    items: list[DocumentJobResponse] = Field(default_factory=list)
-    count: int
-    total_count: int
-    limit: int
-    offset: int
-    links: dict[str, HypermediaLink] = Field(default_factory=dict)
-
-
-def _build_job_hypermedia(
-    row: DocumentJobRow,
-    *,
-    has_repro: bool,
-) -> tuple[dict[str, HypermediaLink], list[tuple[str, str, str | None]]]:
-    base = f"/v1/documents/jobs/{row.job_id}"
-    artifact_map = row.artifact_by_format()
-    body_links: dict[str, HypermediaLink] = {
-        "self": HypermediaLink(href=base, method="GET", type="application/json"),
-        "collection": HypermediaLink(href="/v1/documents/jobs", method="GET", type="application/json"),
-    }
-    header_links: list[tuple[str, str, str | None]] = [
-        (base, "self", "application/json"),
-        ("/v1/documents/jobs", "collection", "application/json"),
-    ]
-    for fmt, (media_type, _) in _ARTIFACT_CONTENT_TYPES.items():
-        if fmt in artifact_map:
-            href = f"{base}/artifacts/{fmt.value}"
-            body_links[f"artifact_{fmt.value}"] = HypermediaLink(href=href, method="GET", type=media_type)
-            header_links.append((href, "item", media_type))
-    if has_repro:
-        repro_href = f"{base}/repro-bundle"
-        body_links["repro_bundle"] = HypermediaLink(href=repro_href, method="GET", type="application/gzip")
-        header_links.append((repro_href, "describedby", "application/gzip"))
-    if DocumentJobState(row.state) == DocumentJobState.DEAD_LETTER:
-        redrive_href = f"{base}/redrive"
-        body_links["redrive"] = HypermediaLink(href=redrive_href, method="POST", type="application/json")
-        header_links.append((redrive_href, "edit", "application/json"))
-    return body_links, header_links
-
-
-def _to_job_response(
-    row: DocumentJobRow,
-    repo: DocumentJobRepository,
-    *,
-    response: Response | None = None,
-) -> DocumentJobResponse:
-    repro = repo.get_latest_repro_bundle(row.job_id)
-    artifact_map = row.artifact_by_format()
-    etag = row.compute_etag()
-    body_links, header_links = _build_job_hypermedia(row, has_repro=repro is not None)
-    if response is not None:
-        response.headers["ETag"] = etag
-        response.headers["Last-Modified"] = format_http_date(row.updated_at)
-        response.headers["Cache-Control"] = "private, no-cache"
-        response.headers["Link"] = format_link_header(header_links)
-    return DocumentJobResponse(
-        job_id=row.job_id,
-        trace_id=row.trace_id,
-        state=DocumentJobState(row.state),
-        etag=etag,
-        source_filename=row.source_filename,
-        source_sha256=row.source_sha256,
-        source_size_bytes=row.source_size_bytes,
-        extractor=row.extractor,
-        vlm_backend=row.vlm_backend,
-        page_count=row.page_count,
-        pages_passed=row.pages_passed,
-        attempt_count=row.attempt_count,
-        artifacts=ArtifactDownloadMeta(
-            portable_markdown=OutputFormat.PORTABLE_MARKDOWN in artifact_map,
-            json_document=OutputFormat.JSON in artifact_map,
-            chunks=OutputFormat.CHUNKS in artifact_map,
-            report=OutputFormat.REPORT in artifact_map,
-        ),
-        has_repro_bundle=repro is not None,
-        repro_replay_command=repro.replay_command if repro is not None else None,
-        error_category=row.error_category,
-        error_code=row.error_code,
-        error_message=row.error_message,
-        queue_wait_ms=row.queue_wait_ms,
-        total_duration_ms=row.total_duration_ms,
-        peak_rss_mb=row.peak_rss_mb,
-        created_at=row.created_at,
-        started_at=row.started_at,
-        finished_at=row.finished_at,
-        links=body_links,
-    )
+def _require_job_row(repo: DocumentJobRepository, job_id: str, trace_id: str) -> DocumentJobRow:
+    """작업을 조회하고 없으면 RFC 9457 `404 Not Found`를 발생시킨다."""
+    row = repo.get_job(job_id)
+    if row is None:
+        raise ProblemDetailError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            title="Document Job Not Found",
+            error_code="DOC_JOB_NOT_FOUND",
+            detail=f"작업을 찾을 수 없습니다: {job_id}",
+            trace_id=trace_id,
+        )
+    return row
 
 
 def _sanitize_upload_filename(raw_name: str | None) -> str:
@@ -259,6 +144,7 @@ def _sanitize_upload_filename(raw_name: str | None) -> str:
 
 
 async def _read_bounded_upload(upload: UploadFile, max_bytes: int, trace_id: str) -> bytes:  # ---- 1
+    """256KiB 청크 단위로 용량 상한을 지키며 업로드 바이트를 읽고 PDF 매직 헤더를 확인한다."""
     chunks: list[bytes] = []
     total = 0
     while piece := await upload.read(256 * 1024):
@@ -294,12 +180,7 @@ async def _read_bounded_upload(upload: UploadFile, max_bytes: int, trace_id: str
 
 def _parse_output_formats(raw_formats: str | None, trace_id: str) -> tuple[OutputFormat, ...]:
     if not raw_formats or not raw_formats.strip():
-        return (
-            OutputFormat.PORTABLE_MARKDOWN,
-            OutputFormat.JSON,
-            OutputFormat.CHUNKS,
-            OutputFormat.REPORT,
-        )
+        return _DEFAULT_OUTPUT_FORMATS
     parsed: list[OutputFormat] = []
     for token in raw_formats.split(","):
         cleaned = token.strip().lower()
@@ -346,6 +227,28 @@ def _normalize_idempotency_key(raw_key: str | None, trace_id: str) -> str | None
     return cleaned
 
 
+def _enqueue_or_raise_503(
+    dispatcher: TaskDispatcherPort,
+    *,
+    job_id: str,
+    trace_id: str,
+    queue: str,
+) -> None:
+    """비동기 작업 큐 발행을 수행하고 브로커 장애 시 503 + Retry-After로 변환한다."""
+    try:
+        dispatcher.enqueue_document_job(job_id=job_id, trace_id=trace_id, queue=queue)
+    except Exception as exc:
+        _LOG.error("enqueue_failed", job_id=job_id, trace_id=trace_id, error=str(exc))
+        raise ProblemDetailError(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            title="Message Broker Unavailable",
+            error_code="BROKER_ENQUEUE_FAILED",
+            detail="비동기 작업 큐 적재에 일시적으로 실패했습니다. 잠시 후 다시 시도하세요.",
+            trace_id=trace_id,
+            headers={"Retry-After": "5"},
+        ) from exc
+
+
 class SubmitDocumentForm:
     """도큐먼트 업로드 폼 매개변수 객체(FastAPI Depends 주입)."""
 
@@ -377,26 +280,21 @@ async def submit_document_job(  # ---- 2
     _principal: Annotated[str, Depends(require_client_scope)] = "anonymous",
     container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
 ) -> DocumentJobResponse:
-    """PDF 문서를 업로드하고 멱등성·페이로드 지문·용량·매직 헤더 검증 후 비동기 큐에 적재한다."""
+    """PDF 문서를 검증·저장하고 멱등 등록 후 비동기 처리 큐에 적재한다."""
     trace_id = getattr(request.state, "trace_id", new_trace_id())
     response.headers["X-Trace-Id"] = trace_id
     normalized_key = _normalize_idempotency_key(idempotency_key, trace_id)
-
     raw_bytes = await _read_bounded_upload(file, container.settings.max_upload_bytes, trace_id)
-    formats_tuple = _parse_output_formats(form.output_formats, trace_id)
+
     options = DocumentProcessingOptions(
         extractor=form.extractor,
         vlm_backend=form.vlm_backend,
-        output_formats=formats_tuple,
+        output_formats=_parse_output_formats(form.output_formats, trace_id),
         max_file_bytes=container.settings.max_upload_bytes,
         reject_dangerous_pdf=form.reject_dangerous_pdf,
     )
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
-    req_fingerprint = _compute_idempotency_fingerprint(sha256, options)
-
     job_id = f"doc_{uuid.uuid4().hex[:16]}"
-    safe_name = _sanitize_upload_filename(file.filename)
-    # 3NF 콘텐츠 주소 지정 키: 스토리지 어댑터가 원자적 쓰기(mkstemp+replace / S3 PutObject)를 보장한다.
     input_key = f"documents/blobs/{sha256[:2]}/{sha256}.pdf"
     container.storage.put_bytes(input_key, raw_bytes, content_type="application/pdf")
 
@@ -405,13 +303,13 @@ async def submit_document_job(  # ---- 2
             NewDocumentJob(
                 job_id=job_id,
                 trace_id=trace_id,
-                source_filename=safe_name,
+                source_filename=_sanitize_upload_filename(file.filename),
                 source_sha256=sha256,
                 source_size_bytes=len(raw_bytes),
                 input_storage_key=input_key,
                 options=options,
                 idempotency_key=normalized_key,
-                idempotency_request_hash=req_fingerprint,
+                idempotency_request_hash=_compute_idempotency_fingerprint(sha256, options),
                 initial_state=DocumentJobState.ACCEPTED,
             )
         )
@@ -427,61 +325,15 @@ async def submit_document_job(  # ---- 2
     if not created:
         response.headers["X-Idempotent-Replay"] = "true"
         response.headers["Location"] = f"/v1/documents/jobs/{persisted_row.job_id}"
-        return _to_job_response(persisted_row, container.repo, response=response)
+        return present_job_response(persisted_row, container.repo, response=response)
 
     target_queue = "document.vlm" if form.vlm_backend != VlmBackend.NONE else "document.ingest"
-    try:
-        container.dispatcher.enqueue_document_job(job_id=job_id, trace_id=trace_id, queue=target_queue)
-    except Exception as exc:
-        _LOG.error("enqueue_failed", job_id=job_id, trace_id=trace_id, error=str(exc))
-        raise ProblemDetailError(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            title="Message Broker Unavailable",
-            error_code="BROKER_ENQUEUE_FAILED",
-            detail="비동기 작업 큐 적재에 일시적으로 실패했습니다. 잠시 후 다시 시도하세요.",
-            trace_id=trace_id,
-            headers={"Retry-After": "5"},
-        ) from exc
-
+    _enqueue_or_raise_503(container.dispatcher, job_id=job_id, trace_id=trace_id, queue=target_queue)
     queued_row = container.repo.transition_state(job_id, DocumentJobState.QUEUED)
     get_metrics().jobs_submitted.labels(extractor=form.extractor.value, vlm_backend=form.vlm_backend.value).inc()
     _LOG.info("document_job_queued", job_id=job_id, trace_id=trace_id, queue=target_queue, bytes=len(raw_bytes))
     response.headers["Location"] = f"/v1/documents/jobs/{job_id}"
-    return _to_job_response(queued_row, container.repo, response=response)
-
-
-def _build_collection_links(
-    *,
-    state: DocumentJobState | None,
-    limit: int,
-    offset: int,
-    total_count: int,
-) -> tuple[dict[str, HypermediaLink], list[tuple[str, str, str | None]]]:
-    def _page_url(target_offset: int) -> str:
-        qs = f"limit={limit}&offset={target_offset}"
-        if state is not None:
-            qs = f"state={state.value}&{qs}"
-        return f"/v1/documents/jobs?{qs}"
-
-    self_href = _page_url(offset)
-    first_href = _page_url(0)
-    body: dict[str, HypermediaLink] = {
-        "self": HypermediaLink(href=self_href, method="GET", type="application/json"),
-        "first": HypermediaLink(href=first_href, method="GET", type="application/json"),
-    }
-    headers: list[tuple[str, str, str | None]] = [
-        (self_href, "self", "application/json"),
-        (first_href, "first", "application/json"),
-    ]
-    if offset > 0:
-        prev_href = _page_url(max(0, offset - limit))
-        body["prev"] = HypermediaLink(href=prev_href, method="GET", type="application/json")
-        headers.append((prev_href, "prev", "application/json"))
-    if offset + limit < total_count:
-        next_href = _page_url(offset + limit)
-        body["next"] = HypermediaLink(href=next_href, method="GET", type="application/json")
-        headers.append((next_href, "next", "application/json"))
-    return body, headers
+    return present_job_response(queued_row, container.repo, response=response)
 
 
 @router.get("/jobs", response_model=DocumentJobListResponse, summary="도큐먼트 작업 목록 조회 (RFC 8288 Link 페이지네이션)")
@@ -496,10 +348,8 @@ def list_document_jobs(
     """상태 필터 및 RFC 8288 Link 페이지네이션으로 도큐먼트 작업 목록을 반환한다."""
     total_count = container.repo.count_jobs(state=state)
     rows = container.repo.list_jobs(state=state, limit=limit, offset=offset)
-    items = [_to_job_response(row, container.repo) for row in rows]
-    body_links, header_links = _build_collection_links(
-        state=state, limit=limit, offset=offset, total_count=total_count
-    )
+    items = [present_job_response(row, container.repo) for row in rows]
+    body_links, header_links = build_collection_links(state=state, limit=limit, offset=offset, total_count=total_count)
     response.headers["Link"] = format_link_header(header_links)
     response.headers["Cache-Control"] = "private, no-cache"
     return DocumentJobListResponse(
@@ -526,15 +376,7 @@ def get_document_job(
     container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
 ) -> DocumentJobResponse | Response:
     """단일 작업 상태를 조회한다. `If-None-Match`가 현재 `ETag`와 일치하면 304 Not Modified를 반환한다."""
-    row = container.repo.get_job(job_id)
-    if row is None:
-        raise ProblemDetailError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            title="Document Job Not Found",
-            error_code="DOC_JOB_NOT_FOUND",
-            detail=f"작업을 찾을 수 없습니다: {job_id}",
-            trace_id=getattr(request.state, "trace_id", ""),
-        )
+    row = _require_job_row(container.repo, job_id, getattr(request.state, "trace_id", ""))
     etag = row.compute_etag()
     if matches_if_none_match(if_none_match, etag):
         return Response(
@@ -545,7 +387,7 @@ def get_document_job(
                 "Cache-Control": "private, no-cache",
             },
         )
-    return _to_job_response(row, container.repo, response=response)
+    return present_job_response(row, container.repo, response=response)
 
 
 @router.get(
@@ -562,15 +404,7 @@ def download_document_artifact(
 ) -> Response:
     """완료된 작업의 지정 포맷 산출물 바이트를 불변 캐시·강한 ETag 헤더와 함께 반환한다."""
     trace_id = getattr(request.state, "trace_id", "")
-    row = container.repo.get_job(job_id)
-    if row is None:
-        raise ProblemDetailError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            title="Document Job Not Found",
-            error_code="DOC_JOB_NOT_FOUND",
-            detail=f"작업을 찾을 수 없습니다: {job_id}",
-            trace_id=trace_id,
-        )
+    row = _require_job_row(container.repo, job_id, trace_id)
     artifact = row.artifact_by_format().get(output_format)
     if artifact is None:
         raise ProblemDetailError(
@@ -590,7 +424,7 @@ def download_document_artifact(
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=common_headers)
 
     data = container.storage.get_bytes(artifact.storage_key)
-    media_type, filename = _ARTIFACT_CONTENT_TYPES[output_format]
+    media_type, filename = ARTIFACT_CONTENT_TYPES[output_format]
     common_headers["Content-Disposition"] = f'attachment; filename="{filename}"'
     return Response(content=data, media_type=media_type, headers=common_headers)
 
@@ -603,7 +437,6 @@ def download_repro_bundle(
     container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
 ) -> Response:
     """실패한 작업의 repro_bundle.tar.gz를 다운로드한다."""
-    trace_id = getattr(request.state, "trace_id", "")
     repro = container.repo.get_latest_repro_bundle(job_id)
     if repro is None:
         raise ProblemDetailError(
@@ -611,11 +444,10 @@ def download_repro_bundle(
             title="Repro Bundle Not Found",
             error_code="DOC_REPRO_BUNDLE_NOT_FOUND",
             detail="이 작업에 대한 실패 재현 번들이 존재하지 않습니다.",
-            trace_id=trace_id,
+            trace_id=getattr(request.state, "trace_id", ""),
         )
-    data = container.storage.get_bytes(repro.storage_key)
     return Response(
-        content=data,
+        content=container.storage.get_bytes(repro.storage_key),
         media_type="application/gzip",
         headers={
             "Content-Disposition": f'attachment; filename="{job_id}_repro_bundle.tar.gz"',
@@ -628,32 +460,27 @@ def download_repro_bundle(
 @router.post(
     "/jobs/{job_id}/redrive",
     response_model=DocumentJobResponse,
-    summary="실패 격리 대기열 작업 수동 재투입 (관리자 권한 + If-Match 업데이트 손실 방지)",
+    summary="실패 격리 대기열 작업 수동 재투입 (관리자 권한 + 동일 트랜잭션 감사 로그 + If-Match)",
 )
 def redrive_dead_letter_job(
     job_id: str,
     request: Request,
     response: Response,
     if_match: Annotated[str | None, Header(alias="If-Match")] = None,
-    _principal: Annotated[str, Depends(require_admin_scope)] = "admin",
+    reason: Annotated[str | None, Query(max_length=500)] = None,
+    principal: Annotated[str, Depends(require_admin_scope)] = "admin",
     container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
 ) -> DocumentJobResponse:
-    """`dead_letter` 작업을 `queued`로 재투입한다. `If-Match`가 오래된 ETag이면 412 Precondition Failed를 반환한다."""
+    """`dead_letter` 작업을 `queued`로 재투입하고 감사 로그를 같은 트랜잭션에 원자 기록한다."""
     trace_id = getattr(request.state, "trace_id", new_trace_id())
-    row = container.repo.get_job(job_id)
-    if row is None:
-        raise ProblemDetailError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            title="Document Job Not Found",
-            error_code="DOC_JOB_NOT_FOUND",
-            detail=f"작업을 찾을 수 없습니다: {job_id}",
-            trace_id=trace_id,
-        )
+    _require_job_row(container.repo, job_id, trace_id)
     try:
-        updated = container.repo.transition_state(
+        updated = container.repo.redrive_job_with_audit(
             job_id,
-            DocumentJobState.QUEUED,
+            actor_principal=principal,
+            trace_id=trace_id,
             expected_etag=if_match,
+            reason=reason,
         )
     except PreconditionFailedError as exc:
         raise ProblemDetailError(
@@ -674,7 +501,36 @@ def redrive_dead_letter_job(
     queue = "document.vlm" if updated.vlm_backend != VlmBackend.NONE.value else "document.ingest"
     container.dispatcher.enqueue_document_job(job_id=job_id, trace_id=trace_id, queue=queue)
     response.headers["Location"] = f"/v1/documents/jobs/{job_id}"
-    return _to_job_response(updated, container.repo, response=response)
+    return present_job_response(updated, container.repo, response=response)
+
+
+@router.get(
+    "/admin/audit-logs",
+    response_model=AdminAuditLogListResponse,
+    summary="관리자 민감 작업 감사 이력 조회 (관리자 권한 전용)",
+)
+def list_admin_audit_logs(
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    _principal: Annotated[str, Depends(require_admin_scope)] = "admin",
+    container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
+) -> AdminAuditLogListResponse:
+    """최신순으로 기록된 관리자 감사 로그(재투입·좀비 회수·보존기간 정리)를 반환한다."""
+    rows = container.repo.list_admin_audit_logs(limit=limit, offset=offset)
+    items = [
+        AdminAuditLogItem(
+            id=row.id,
+            actor_principal=row.actor_principal,
+            action=row.action,
+            target_type=row.target_type,
+            target_id=row.target_id,
+            reason=row.reason,
+            trace_id=row.trace_id,
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+    return AdminAuditLogListResponse(items=items, count=len(items), limit=limit, offset=offset)
 
 
 # ======== 노트 ========

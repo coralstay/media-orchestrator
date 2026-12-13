@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,10 +90,30 @@ def _check_regular_file_and_size(pdf_path: Path, max_file_bytes: int) -> int:
     return size_bytes
 
 
+_BOMB_SCAN_BYTES = 2_097_152
+_NESTED_FILTER_CHAIN_RE = re.compile(
+    rb"/Filter\s*\[(?:\s*/(?:FlateDecode|ASCIIHexDecode|ASCII85Decode|LZWDecode|RunLengthDecode)\b){5,}",
+    re.IGNORECASE,
+)
+
+
+def _check_decompression_bomb(pdf_path: Path) -> None:
+    """단일 스트림에 압축 필터를 5단계 이상 중첩한 PDF 압축 폭탄(CWE-409)을 사전에 차단한다."""
+    with pdf_path.open("rb") as fh:
+        sample = fh.read(_BOMB_SCAN_BYTES)
+    if _NESTED_FILTER_CHAIN_RE.search(sample):
+        raise ResourceLimitError(
+            "다중 압축 필터 체인(PDF 압축 폭탄 패턴)이 감지되어 문서를 차단했습니다.",
+            error_code="DOC_PDF_DECOMPRESSION_BOMB",
+            stage="preflight",
+        )
+
+
 def run_pdf_preflight(path: PathLike, options: DocumentProcessingOptions) -> PreflightReport:  # ---- 2
-    """PDF 파일의 물리 경계·용량·프레이밍·위험 태그를 검증하고 통과 시 PreflightReport를 반환한다."""
+    """PDF 파일의 물리 경계·용량·프레이밍·압축 폭탄·위험 태그를 검증하고 통과 시 PreflightReport를 반환한다."""
     pdf_path = Path(path)
     size_bytes = _check_regular_file_and_size(pdf_path, options.max_file_bytes)
+    _check_decompression_bomb(pdf_path)
     inspection = inspect_pdf_bytes(pdf_path)
 
     if not inspection.valid_header or not inspection.valid_eof:
