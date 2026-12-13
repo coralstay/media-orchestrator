@@ -85,6 +85,26 @@ def _validate_archive_member_safe(member: tarfile.TarInfo) -> str:  # ---- 1
     return member.name
 
 
+def _add_tar_bytes(archive: tarfile.TarFile, name: str, payload: bytes) -> None:
+    """메모리 바이트를 정규 파일 항목으로 tar 아카이브에 기록한다."""
+    info = tarfile.TarInfo(name=name)
+    info.size = len(payload)
+    archive.addfile(info, io.BytesIO(payload))
+
+
+def _read_bounded_input_pdf(
+    input_pdf_path: Path | None,
+    *,
+    max_attach_bytes: int,
+) -> tuple[str, bytes | None]:
+    """정규 파일이며 상한 이하인 원본 PDF의 SHA-256과 바이트를 안전하게 읽는다."""
+    if input_pdf_path is None or not input_pdf_path.is_file() or input_pdf_path.is_symlink():
+        return "", None
+    sha256 = compute_sha256(input_pdf_path)
+    raw_input = input_pdf_path.read_bytes() if input_pdf_path.stat().st_size <= max_attach_bytes else None
+    return sha256, raw_input
+
+
 def create_repro_bundle(  # ---- 2
     output_archive: Path,
     *,
@@ -98,13 +118,7 @@ def create_repro_bundle(  # ---- 2
 ) -> tuple[Path, FailureReproManifest]:
     """실패 원인과 옵션·원본 PDF를 묶은 tar.gz 재현 번들을 원자적으로 생성한다."""
     category, error_code, stage, failed_page = _classify_exception(error)
-    sha256 = ""
-    raw_input: bytes | None = None
-    if input_pdf_path is not None and input_pdf_path.is_file() and not input_pdf_path.is_symlink():
-        sha256 = compute_sha256(input_pdf_path)
-        if input_pdf_path.stat().st_size <= max_attach_bytes:
-            raw_input = input_pdf_path.read_bytes()
-
+    sha256, raw_input = _read_bounded_input_pdf(input_pdf_path, max_attach_bytes=max_attach_bytes)
     manifest = FailureReproManifest(
         job_id=job_id,
         trace_id=trace_id,
@@ -123,18 +137,10 @@ def create_repro_bundle(  # ---- 2
 
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        manifest_bytes = manifest.model_dump_json(indent=2).encode("utf-8")
-        m_info = tarfile.TarInfo(name="manifest.json")
-        m_info.size = len(manifest_bytes)
-        archive.addfile(m_info, io.BytesIO(manifest_bytes))
-
+        _add_tar_bytes(archive, "manifest.json", manifest.model_dump_json(indent=2).encode("utf-8"))
         if raw_input is not None:
-            pdf_info = tarfile.TarInfo(name="input.pdf")
-            pdf_info.size = len(raw_input)
-            archive.addfile(pdf_info, io.BytesIO(raw_input))
-
-    written_path = atomic_write_bytes(output_archive, buffer.getvalue())
-    return written_path, manifest
+            _add_tar_bytes(archive, "input.pdf", raw_input)
+    return atomic_write_bytes(output_archive, buffer.getvalue()), manifest
 
 
 def inspect_repro_bundle(archive_path: Path) -> FailureReproManifest:
@@ -161,6 +167,18 @@ def inspect_repro_bundle(archive_path: Path) -> FailureReproManifest:
         return FailureReproManifest.model_validate_json(extracted.read().decode("utf-8"))
 
 
+def _extract_bundle_input_pdf(archive_path: Path, target_path: Path) -> bool:
+    """TarSlip 검증을 통과한 번들 내 input.pdf를 임시 경로에 추출하고 존재 여부를 반환한다."""
+    with tarfile.open(archive_path, mode="r:gz") as archive:
+        for member in archive.getmembers():
+            if _validate_archive_member_safe(member) == "input.pdf":
+                extracted = archive.extractfile(member)
+                if extracted is not None:
+                    target_path.write_bytes(extracted.read())
+                    return True
+    return False
+
+
 def replay_repro_bundle(
     archive_path: Path,
     *,
@@ -169,19 +187,8 @@ def replay_repro_bundle(
     """실패 번들을 격리 임시 디렉터리에 안전 해제하고 동일 옵션으로 파이프라인을 재실행한다."""
     manifest = inspect_repro_bundle(archive_path)
     with tempfile.TemporaryDirectory(prefix=f"repro_{manifest.job_id}_") as tmp_dir:
-        tmp_root = Path(tmp_dir)
-        input_path = tmp_root / "input.pdf"
-        has_input = False
-        with tarfile.open(archive_path, mode="r:gz") as archive:
-            for member in archive.getmembers():
-                safe_name = _validate_archive_member_safe(member)
-                if safe_name == "input.pdf":
-                    extracted = archive.extractfile(member)
-                    if extracted is not None:
-                        input_path.write_bytes(extracted.read())
-                        has_input = True
-
-        if not has_input:
+        input_path = Path(tmp_dir) / "input.pdf"
+        if not _extract_bundle_input_pdf(archive_path, input_path):
             return ReplayOutcome(
                 manifest=manifest,
                 reproduced=False,

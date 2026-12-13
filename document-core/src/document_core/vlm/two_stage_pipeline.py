@@ -19,10 +19,9 @@
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 from document_core.quality.code_syntax_validator import validate_code_syntax
 from document_core.quality.lexical_diff import (
@@ -40,7 +39,7 @@ from document_core.quality.verify_rules import (
     auto_verify_page,
     split_page_parts,
 )
-from document_core.vlm.ports import VlmCallResult, VlmClient
+from document_core.vlm.ports import VlmClient
 from document_core.vlm.prompts import (
     HINT_STYLES,
     STAGE1B_ESCALATION_PROMPT,
@@ -49,6 +48,17 @@ from document_core.vlm.prompts import (
     STAGE2_SELF_CORRECT_PROMPT,
     STAGE2_STRUCTURE_TEXT_PROMPT,
     STAGE2_VISUAL_SUPPLEMENT_NOTE,
+)
+from document_core.vlm.two_stage_models import (
+    ConsultReason,
+    EscalationRecord,
+    PageRunState,
+    ParagraphContext,
+    ParagraphSpanMeta,
+    RunTelemetry,
+    TwoStagePageOptions,
+    TwoStagePageResult,
+    VisualConsultTrigger,
 )
 
 __all__ = [
@@ -65,6 +75,9 @@ __all__ = [
     "verify_stage1b_perception",
 ]
 
+_PageRunState = PageRunState
+_RunTelemetry = RunTelemetry
+
 _HEADING_CANDIDATE_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?:(?:PART|CHAPTER|Chapter|제\s*\d+\s*[장부편절]|\d+\s*장|\d+\.\d+(?:\.\d+)?)\b.*|[가-힣A-Za-z0-9][^\n]{1,42})$"
 )
@@ -78,167 +91,6 @@ _ARROW_CUE_RE: Final[re.Pattern[str]] = re.compile(r"(?:->|<-|↔|→|←|⇒|�
 _MULTILINE_MATH_CUE_RE: Final[re.Pattern[str]] = re.compile(
     r"(?:\\begin\{(?:cases|matrix|pmatrix|bmatrix|vmatrix|align\*?|aligned|array)\}|\\\\\s*&|&\s*\\\\)"
 )
-
-
-@dataclass(frozen=True, slots=True)
-class ParagraphSpanMeta:  # ---- 1
-    """문단 위치 및 단계 패스 식별 메타데이터."""
-
-    stage_pass: str
-    document_name: str
-    page: int
-    start_line: int
-    end_line: int
-    paragraph_index: int
-
-
-@dataclass(frozen=True, slots=True)
-class ParagraphContext:
-    """문단이 속한 절 경로 및 앞뒤 프리뷰 문맥."""
-
-    section_path: str
-    paragraph_id: str
-    preceding_preview: str
-    target_preview: str
-
-
-@dataclass(frozen=True, slots=True)
-class ConsultReason:
-    """시각 보조 참조가 유발된 코드·사유·해결 요약."""
-
-    trigger_code: str
-    ambiguity_detail: str
-    resolution_summary: str
-
-
-@dataclass(slots=True)
-class VisualConsultTrigger:
-    """Stage 2에서 페이지 이미지를 보조 참조하게 만든 문단 트리거 감사 기록."""
-
-    timestamp: str
-    stage_pass: str
-    where: dict[str, Any]
-    context: dict[str, str]
-    why: dict[str, str]
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-@dataclass(slots=True)
-class EscalationRecord:
-    """Stage 2 실패가 원문 오독으로 판명되어 Stage 1-B로 역추적한 기록."""
-
-    timestamp: str
-    where: dict[str, Any]
-    context: dict[str, str]
-    why: dict[str, str]
-    resolved: bool = False
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-@dataclass(frozen=True, slots=True)
-class TwoStagePageOptions:
-    """`run_two_stage_page` 실행 옵션 묶음."""
-
-    document_name: str = "document"
-    page: int = 1
-    style: str = "strict"
-    target_lang: str = "python"
-    gold_text: str = ""
-    gold_codes: tuple[str, ...] = ()
-    allow_self_correct: bool = True
-    allow_escalation: bool = True
-    stage1_thinking_budget: int = 0
-    stage2_thinking_budget: int = 0
-
-
-@dataclass(slots=True)
-class TwoStagePageResult:
-    """단일 페이지 2단 비전 언어 모델 실행·검증·텔레메트리 결과."""
-
-    vlm_txt: str
-    markdown: str
-    stage1_verdict: AutoPageVerdict
-    stage2_verdict: AutoPageVerdict
-    lexical_diff: LexicalDiffReport
-    page_passed: bool
-    stage1_self_corrected: bool = False
-    stage2_self_corrected: bool = False
-    escalated_to_stage1: bool = False
-    visual_consulted: bool = False
-    visual_consult_log: list[VisualConsultTrigger] = field(default_factory=list)
-    escalation_log: list[EscalationRecord] = field(default_factory=list)
-    api_calls: int = 0
-    stage1_calls: int = 0
-    stage2_calls: int = 0
-    vision_calls: int = 0
-    text_only_calls: int = 0
-    total_tokens: int = 0
-    stage1_tokens: int = 0
-    stage2_tokens: int = 0
-    total_thought_tokens: int = 0
-    total_seconds: float = 0.0
-    call_breakdown: list[dict[str, Any]] = field(default_factory=list)
-
-
-@dataclass(slots=True)
-class _PageRunState:  # ---- 2
-    """단일 페이지 2단 실행 중 전이되는 형식화 상태 객체."""
-
-    vlm_txt: str
-    stage1_verdict: AutoPageVerdict
-    markdown: str
-    stage2_verdict: AutoPageVerdict
-    lex_diff: LexicalDiffReport
-    stage2_corrected: bool = False
-    escalated: bool = False
-
-
-@dataclass(slots=True)
-class _RunTelemetry:
-    visual_consult_log: list[VisualConsultTrigger] = field(default_factory=list)
-    escalation_log: list[EscalationRecord] = field(default_factory=list)
-    stage1_calls: int = 0
-    stage2_calls: int = 0
-    vision_calls: int = 0
-    text_only_calls: int = 0
-    stage1_tokens: int = 0
-    stage2_tokens: int = 0
-    total_thought_tokens: int = 0
-    total_seconds: float = 0.0
-    call_breakdown: list[dict[str, Any]] = field(default_factory=list)
-
-    def record(self, stage: str, call_result: VlmCallResult, *, used_image: bool, note: str = "") -> None:
-        if stage.startswith("stage1"):
-            self.stage1_calls += 1
-            self.stage1_tokens += call_result.tokens
-        else:
-            self.stage2_calls += 1
-            self.stage2_tokens += call_result.tokens
-        if used_image:
-            self.vision_calls += 1
-        else:
-            self.text_only_calls += 1
-        self.total_thought_tokens += call_result.thought_tokens
-        self.total_seconds += call_result.seconds
-        self.call_breakdown.append(
-            {
-                "stage": stage,
-                "used_image": used_image,
-                "tokens": call_result.tokens,
-                "prompt_tokens": call_result.prompt_tokens,
-                "candidate_tokens": call_result.candidate_tokens,
-                "thought_tokens": call_result.thought_tokens,
-                "seconds": round(call_result.seconds, 3),
-                "avg_logprobs": call_result.avg_logprobs,
-                "perplexity": call_result.perplexity,
-                "confidence": call_result.confidence,
-                "note": note,
-            }
-        )
 
 
 def _now_utc_iso() -> str:
@@ -650,32 +502,13 @@ def _retry_stage2_with_diagnostics(
         state.stage2_corrected = True
 
 
-def run_two_stage_page(
-    vlm_client: VlmClient,
-    image_path: Path | None,
-    ocr_hint_text: str,
+def _assemble_two_stage_result(
+    state: PageRunState,
+    telemetry: RunTelemetry,
     *,
-    options: TwoStagePageOptions | None = None,
+    stage1_corrected: bool,
 ) -> TwoStagePageResult:
-    """단일 페이지에 대해 Stage 1-B(.vlm.txt) -> Stage 2(.md) -> 1회 역추적/재교정을 수행한다."""
-    opts = options or TwoStagePageOptions()
-    telemetry = _RunTelemetry()
-    vlm_txt, stage1_verdict, stage1_corrected = _run_stage1b(vlm_client, image_path, ocr_hint_text, opts, telemetry)
-    md, stage2_verdict, lex_diff = _execute_stage2_pass(
-        vlm_client, image_path, vlm_txt, ocr_hint_text, opts, telemetry, "stage2_initial"
-    )
-    state = _PageRunState(
-        vlm_txt=vlm_txt,
-        stage1_verdict=stage1_verdict,
-        markdown=md,
-        stage2_verdict=stage2_verdict,
-        lex_diff=lex_diff,
-    )
-    if not state.stage2_verdict.page_passed and opts.allow_escalation:
-        _try_stage1_escalation(vlm_client, image_path, state, ocr_hint_text, opts, telemetry)
-    if not state.stage2_verdict.page_passed and opts.allow_self_correct:
-        _retry_stage2_with_diagnostics(vlm_client, image_path, state, ocr_hint_text, opts, telemetry)
-
+    """페이지 2단 실행 상태와 텔레메트리를 최종 TwoStagePageResult로 조립한다."""
     final_passed = bool(state.stage1_verdict.page_passed and state.stage2_verdict.page_passed and state.lex_diff.passed)
     return TwoStagePageResult(
         vlm_txt=state.vlm_txt,
@@ -704,9 +537,35 @@ def run_two_stage_page(
     )
 
 
+def run_two_stage_page(  # ---- 1
+    vlm_client: VlmClient,
+    image_path: Path | None,
+    ocr_hint_text: str,
+    *,
+    options: TwoStagePageOptions | None = None,
+) -> TwoStagePageResult:
+    """단일 페이지에 대해 Stage 1-B(.vlm.txt) -> Stage 2(.md) -> 1회 역추적/재교정을 수행한다."""
+    opts = options or TwoStagePageOptions()
+    telemetry = RunTelemetry()
+    vlm_txt, stage1_verdict, stage1_corrected = _run_stage1b(vlm_client, image_path, ocr_hint_text, opts, telemetry)
+    md, stage2_verdict, lex_diff = _execute_stage2_pass(
+        vlm_client, image_path, vlm_txt, ocr_hint_text, opts, telemetry, "stage2_initial"
+    )
+    state = PageRunState(
+        vlm_txt=vlm_txt,
+        stage1_verdict=stage1_verdict,
+        markdown=md,
+        stage2_verdict=stage2_verdict,
+        lex_diff=lex_diff,
+    )
+    if not state.stage2_verdict.page_passed and opts.allow_escalation:
+        _try_stage1_escalation(vlm_client, image_path, state, ocr_hint_text, opts, telemetry)
+    if not state.stage2_verdict.page_passed and opts.allow_self_correct:
+        _retry_stage2_with_diagnostics(vlm_client, image_path, state, ocr_hint_text, opts, telemetry)
+    return _assemble_two_stage_result(state, telemetry, stage1_corrected=stage1_corrected)
+
+
 # ======== 노트 ========
-# 1 문단 위치 메타데이터
-#   설명: 시각 보조 참조 트리거와 역추적 로그가 어느 페이지·줄 구간에서 발생했는지 정확히 기록한다.
+# 1 단일 페이지 2단 전사 오케스트레이션
+#   설명: 데이터 모델은 two_stage_models.py로 분리하고, 이 함수는 Stage 1-B -> Stage 2 -> 역추적 -> 자기교정 순서만 간결히 조율한다.
 #   관련: THIRD_PARTY_NOTICES.md
-# 2 형식화 실행 상태 객체
-#   설명: 비형식 딕셔너리 대신 슬롯 데이터클래스로 Stage 1-B -> Stage 2 -> 역추적 상태 전이를 추적한다.

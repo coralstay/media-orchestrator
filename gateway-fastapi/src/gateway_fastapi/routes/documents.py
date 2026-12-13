@@ -265,6 +265,53 @@ class SubmitDocumentForm:
         self.reject_dangerous_pdf = reject_dangerous_pdf
 
 
+def _store_and_create_idempotent_job(
+    *,
+    container: GatewayContainer,
+    raw_bytes: bytes,
+    filename: str | None,
+    form: SubmitDocumentForm,
+    normalized_key: str | None,
+    trace_id: str,
+) -> tuple[DocumentJobRow, bool]:
+    """원본 PDF를 콘텐츠 주소 지정 키에 저장하고 멱등성 충돌 검증과 함께 작업을 생성한다."""
+    options = DocumentProcessingOptions(
+        extractor=form.extractor,
+        vlm_backend=form.vlm_backend,
+        output_formats=_parse_output_formats(form.output_formats, trace_id),
+        max_file_bytes=container.settings.max_upload_bytes,
+        reject_dangerous_pdf=form.reject_dangerous_pdf,
+    )
+    sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    job_id = f"doc_{uuid.uuid4().hex[:16]}"
+    input_key = f"documents/blobs/{sha256[:2]}/{sha256}.pdf"
+    container.storage.put_bytes(input_key, raw_bytes, content_type="application/pdf")
+
+    try:
+        return container.repo.create_job_idempotent(
+            NewDocumentJob(
+                job_id=job_id,
+                trace_id=trace_id,
+                source_filename=_sanitize_upload_filename(filename),
+                source_sha256=sha256,
+                source_size_bytes=len(raw_bytes),
+                input_storage_key=input_key,
+                options=options,
+                idempotency_key=normalized_key,
+                idempotency_request_hash=_compute_idempotency_fingerprint(sha256, options),
+                initial_state=DocumentJobState.ACCEPTED,
+            )
+        )
+    except IdempotencyConflictError as exc:
+        raise ProblemDetailError(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            title="Idempotency Key Payload Mismatch",
+            error_code="DOC_IDEMPOTENCY_PAYLOAD_MISMATCH",
+            detail=str(exc),
+            trace_id=trace_id,
+        ) from exc
+
+
 @router.post(
     "/jobs",
     response_model=DocumentJobResponse,
@@ -286,47 +333,20 @@ async def submit_document_job(  # ---- 2
     normalized_key = _normalize_idempotency_key(idempotency_key, trace_id)
     raw_bytes = await _read_bounded_upload(file, container.settings.max_upload_bytes, trace_id)
 
-    options = DocumentProcessingOptions(
-        extractor=form.extractor,
-        vlm_backend=form.vlm_backend,
-        output_formats=_parse_output_formats(form.output_formats, trace_id),
-        max_file_bytes=container.settings.max_upload_bytes,
-        reject_dangerous_pdf=form.reject_dangerous_pdf,
+    persisted_row, created = _store_and_create_idempotent_job(
+        container=container,
+        raw_bytes=raw_bytes,
+        filename=file.filename,
+        form=form,
+        normalized_key=normalized_key,
+        trace_id=trace_id,
     )
-    sha256 = hashlib.sha256(raw_bytes).hexdigest()
-    job_id = f"doc_{uuid.uuid4().hex[:16]}"
-    input_key = f"documents/blobs/{sha256[:2]}/{sha256}.pdf"
-    container.storage.put_bytes(input_key, raw_bytes, content_type="application/pdf")
-
-    try:
-        persisted_row, created = container.repo.create_job_idempotent(
-            NewDocumentJob(
-                job_id=job_id,
-                trace_id=trace_id,
-                source_filename=_sanitize_upload_filename(file.filename),
-                source_sha256=sha256,
-                source_size_bytes=len(raw_bytes),
-                input_storage_key=input_key,
-                options=options,
-                idempotency_key=normalized_key,
-                idempotency_request_hash=_compute_idempotency_fingerprint(sha256, options),
-                initial_state=DocumentJobState.ACCEPTED,
-            )
-        )
-    except IdempotencyConflictError as exc:
-        raise ProblemDetailError(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            title="Idempotency Key Payload Mismatch",
-            error_code="DOC_IDEMPOTENCY_PAYLOAD_MISMATCH",
-            detail=str(exc),
-            trace_id=trace_id,
-        ) from exc
-
     if not created:
         response.headers["X-Idempotent-Replay"] = "true"
         response.headers["Location"] = f"/v1/documents/jobs/{persisted_row.job_id}"
         return present_job_response(persisted_row, container.repo, response=response)
 
+    job_id = persisted_row.job_id
     target_queue = "document.vlm" if form.vlm_backend != VlmBackend.NONE else "document.ingest"
     _enqueue_or_raise_503(container.dispatcher, job_id=job_id, trace_id=trace_id, queue=target_queue)
     queued_row = container.repo.transition_state(job_id, DocumentJobState.QUEUED)

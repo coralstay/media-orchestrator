@@ -413,6 +413,40 @@ class DocumentJobRepository:  # ---- 2
                 raise KeyError(job_id)
             return JobClaimResult(claimed=True, row=loaded, attempt_number=attempt_no)
 
+    @staticmethod
+    def _verify_etag_precondition(row: DocumentJobRow, expected_etag: str | None) -> None:
+        if expected_etag is not None and not _etag_matches(expected_etag, row.compute_etag()):
+            raise PreconditionFailedError(
+                f"If-Match 조건 불일치: 기대={expected_etag}, 현재={row.compute_etag()}"
+            )
+
+    @staticmethod
+    def _apply_transition_metadata(
+        session: Session,
+        row: DocumentJobRow,
+        target: DocumentJobState,
+        *,
+        error_category: ErrorCategory | None,
+        error_code: str | None,
+        error_message: str | None,
+    ) -> None:
+        now = datetime.now(UTC)
+        if target == DocumentJobState.EXTRACTING and row.started_at is None:
+            row.started_at = now
+            created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC)
+            row.queue_wait_ms = round((now - created).total_seconds() * 1000.0, 2)
+        if target in {DocumentJobState.SUCCEEDED, DocumentJobState.DEAD_LETTER, DocumentJobState.REJECTED}:
+            row.finished_at = now
+        if error_code is not None:
+            _ensure_error_catalog(
+                session,
+                error_code=error_code,
+                error_category=error_category or ErrorCategory.PERMANENT,
+            )
+            row.error_code = error_code
+        if error_message is not None:
+            row.error_message = error_message[:2000]
+
     def transition_state(
         self,
         job_id: str,
@@ -429,32 +463,21 @@ class DocumentJobRepository:  # ---- 2
             row = session.scalar(stmt)
             if row is None:
                 raise KeyError(f"작업을 찾을 수 없습니다: {job_id}")
-            if expected_etag is not None and not _etag_matches(expected_etag, row.compute_etag()):
-                raise PreconditionFailedError(
-                    f"If-Match 조건 불일치: 기대={expected_etag}, 현재={row.compute_etag()}"
-                )
+            self._verify_etag_precondition(row, expected_etag)
             current = DocumentJobState(row.state)
             if not can_transition(current, target):
                 raise IllegalStateTransitionError(f"허용되지 않은 상태 전이입니다: {current.value} -> {target.value}")
 
             row.state = target.value
             row.etag_version += 1
-            now = datetime.now(UTC)
-            if target == DocumentJobState.EXTRACTING and row.started_at is None:
-                row.started_at = now
-                created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC)
-                row.queue_wait_ms = round((now - created).total_seconds() * 1000.0, 2)
-            if target in {DocumentJobState.SUCCEEDED, DocumentJobState.DEAD_LETTER, DocumentJobState.REJECTED}:
-                row.finished_at = now
-            if error_code is not None:
-                _ensure_error_catalog(
-                    session,
-                    error_code=error_code,
-                    error_category=error_category or ErrorCategory.PERMANENT,
-                )
-                row.error_code = error_code
-            if error_message is not None:
-                row.error_message = error_message[:2000]
+            self._apply_transition_metadata(
+                session,
+                row,
+                target,
+                error_category=error_category,
+                error_code=error_code,
+                error_message=error_message,
+            )
             session.commit()
             loaded = session.get(DocumentJobRow, job_id)
             if loaded is None:  # pragma: no cover
@@ -644,13 +667,7 @@ class DocumentJobRepository:  # ---- 2
             row = session.scalar(stmt)
             if row is None:
                 raise KeyError(f"작업을 찾을 수 없습니다: {job_id}")
-            if expected_etag is not None and expected_etag.strip() != "*":
-                current_etag = row.compute_etag()
-                if expected_etag.strip() != current_etag:
-                    raise PreconditionFailedError(
-                        f"ETag 불일치(If-Match={expected_etag!r}, current={current_etag!r}): "
-                        "다른 관리자가 먼저 상태를 갱신했습니다."
-                    )
+            self._verify_etag_precondition(row, expected_etag)
             current = DocumentJobState(row.state)
             if not can_transition(current, DocumentJobState.QUEUED):
                 raise IllegalStateTransitionError(f"허용되지 않는 상태 전이입니다: {current.value} -> queued")

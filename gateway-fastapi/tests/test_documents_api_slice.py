@@ -397,4 +397,10 @@ def test_frontend_static_ui_root_serves_html_with_csp_when_dist_present(tmp_path
     assert root_resp.status_code == 200
     assert "PDF Studio" in root_resp.text
     assert "default-src 'self'" in root_resp.headers["content-security-policy"]
+    assert "strict-transport-security" not in root_resp.headers
     assert client.get("/assets/app.js").status_code == 200
+
+    # HTTPS 프록시(Cloud Run / Caddy) 경유 시 RFC 6797 HSTS 헤더 강제 검증
+    https_resp = client.get("/", headers={"X-Forwarded-Proto": "https"})
+    assert https_resp.status_code == 200
+    assert "max-age=31536000" in https_resp.headers["strict-transport-security"]

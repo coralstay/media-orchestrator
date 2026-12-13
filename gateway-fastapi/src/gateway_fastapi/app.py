@@ -107,7 +107,19 @@ def _register_rfc9457_exception_handlers(app: FastAPI) -> None:
         )
 
 
-def _apply_common_headers(response: Response, *, trace_id: str, http3_alt_svc: str) -> None:
+def _is_https_request(request: Request) -> bool:
+    """직접 HTTPS 연결 또는 앞단 프록시(Cloud Run / Caddy) `X-Forwarded-Proto: https` 여부를 판정한다."""
+    forwarded_proto = (request.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+    return forwarded_proto == "https" or request.url.scheme == "https"
+
+
+def _apply_common_headers(
+    response: Response,
+    *,
+    trace_id: str,
+    http3_alt_svc: str,
+    is_https: bool,
+) -> None:
     response.headers["X-Trace-Id"] = trace_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -115,6 +127,8 @@ def _apply_common_headers(response: Response, *, trace_id: str, http3_alt_svc: s
     # RFC 9111: 라우트가 지정한 리소스 캐시 정책(예: 불변 산출물 max-age=31536000)을 덮어쓰지 않는다.
     response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("Vary", "Accept, Authorization, X-API-Key")
+    if is_https:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     if http3_alt_svc:
         response.headers["Alt-Svc"] = http3_alt_svc
 
@@ -152,13 +166,23 @@ def _register_http_middleware(app: FastAPI, container: GatewayContainer) -> None
                     trace_id=trace_id,
                     headers=rate_headers,
                 )
-                _apply_common_headers(blocked, trace_id=trace_id, http3_alt_svc=container.settings.http3_alt_svc)
+                _apply_common_headers(
+                    blocked,
+                    trace_id=trace_id,
+                    http3_alt_svc=container.settings.http3_alt_svc,
+                    is_https=_is_https_request(request),
+                )
                 return blocked
 
         response = await call_next(request)
         for header_name, header_value in rate_headers.items():
             response.headers[header_name] = header_value
-        _apply_common_headers(response, trace_id=trace_id, http3_alt_svc=container.settings.http3_alt_svc)
+        _apply_common_headers(
+            response,
+            trace_id=trace_id,
+            http3_alt_svc=container.settings.http3_alt_svc,
+            is_https=_is_https_request(request),
+        )
         return response
 
 

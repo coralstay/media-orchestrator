@@ -39,11 +39,11 @@
 		reverse_proxy h2c://grpc-engine:50051
 	}
 
-	handle /healthz {
-		reverse_proxy gateway:8000
-	}
-
-	handle /readyz {
-		reverse_proxy gateway:8000
+	# PDF 업로드 웹 UI(/ · /assets/*) 및 공용 생존·준비·API 문서 경로 -> gateway-fastapi
+	handle {
+		reverse_proxy gateway:8000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Trace-Id {http.request.header.X-Trace-Id}
+		}
 	}
 }

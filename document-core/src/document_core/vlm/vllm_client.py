@@ -195,32 +195,8 @@ class VllmOpenAiClient:  # ---- 2
             ) from exc
         return response, time.perf_counter() - started
 
-    def call_prompt(
-        self,
-        prompt: str,
-        *,
-        image: Path | None = None,
-        thinking_budget: int = 0,
-    ) -> VlmCallResult:
-        """vLLM 서버에 단일 채팅 완성 요청을 보내고 VlmCallResult로 정규화해 반환한다."""
-        _ = thinking_budget
-        if self.circuit_breaker is not None:
-            self.circuit_breaker.ensure_allowed()
-
-        endpoint = f"{self.base_url.rstrip('/')}/v1/chat/completions"
-        payload = _build_chat_payload(
-            model=self.model,
-            prompt=prompt,
-            image=image,
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        )
-        response, elapsed = self._send_http_request(endpoint, payload)
-        if response.status_code >= 400:
-            if self.circuit_breaker is not None and response.status_code in _TRANSIENT_HTTP_STATUSES:
-                self.circuit_breaker.record_transient_failure()
-            self._raise_for_http_error(response)
-
+    def _parse_chat_completion(self, response: httpx.Response, *, elapsed: float) -> VlmCallResult:
+        """vLLM 응답 JSON에서 본문과 토큰 사용량을 파싱해 VlmCallResult로 반환한다."""
         try:
             body = response.json()
         except ValueError as exc:
@@ -247,6 +223,33 @@ class VllmOpenAiClient:  # ---- 2
             candidate_tokens=completion_tokens,
             seconds=elapsed,
         )
+
+    def call_prompt(
+        self,
+        prompt: str,
+        *,
+        image: Path | None = None,
+        thinking_budget: int = 0,
+    ) -> VlmCallResult:
+        """vLLM 서버에 단일 채팅 완성 요청을 보내고 VlmCallResult로 정규화해 반환한다."""
+        _ = thinking_budget
+        if self.circuit_breaker is not None:
+            self.circuit_breaker.ensure_allowed()
+
+        endpoint = f"{self.base_url.rstrip('/')}/v1/chat/completions"
+        payload = _build_chat_payload(
+            model=self.model,
+            prompt=prompt,
+            image=image,
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+        )
+        response, elapsed = self._send_http_request(endpoint, payload)
+        if response.status_code >= 400:
+            if self.circuit_breaker is not None and response.status_code in _TRANSIENT_HTTP_STATUSES:
+                self.circuit_breaker.record_transient_failure()
+            self._raise_for_http_error(response)
+        return self._parse_chat_completion(response, elapsed=elapsed)
 
 
 # ======== 노트 ========

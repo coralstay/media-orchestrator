@@ -180,33 +180,14 @@ def _constant_time_in(token: str, allowed: Sequence[str]) -> bool:
     return any(hmac.compare_digest(token, secret) for secret in allowed)
 
 
-def enforce_api_auth(  # ---- 4
-    request: Request,
-    settings: PlatformSettings,
+def _authorize_presented_role(
     *,
+    is_admin: bool,
+    is_client: bool,
     required_role: str,
+    trace_id: str,
 ) -> str:
-    """제로 트러스트 역할 분리 인증을 검증한다(`client` vs `admin`)."""
-    client_keys = settings.parsed_client_keys()
-    admin_keys = settings.parsed_admin_keys()
-    enforced = settings.auth_mode == AuthMode.REQUIRED or bool(client_keys or admin_keys)
-    if not enforced:
-        return "anonymous-dev"
-
-    presented = _extract_presented_credential(request)
-    trace_id = getattr(request.state, "trace_id", "")
-    if not presented:
-        raise ProblemDetailError(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            title="Authentication Required",
-            error_code="AUTH_MISSING_CREDENTIALS",
-            detail="X-API-Key 또는 Authorization: Bearer 자격 증명이 필요합니다.",
-            trace_id=trace_id,
-            headers={"WWW-Authenticate": 'Bearer realm="media-orchestrator"'},
-        )
-
-    is_admin = _constant_time_in(presented, admin_keys)
-    is_client = is_admin or _constant_time_in(presented, client_keys)
+    """검증된 키 역할과 요구 권한(`client` vs `admin`)을 대조해 주체 역할을 반환한다."""
     if required_role == "admin":
         if is_admin:
             return "admin"
@@ -228,6 +209,40 @@ def enforce_api_auth(  # ---- 4
         detail="유효하지 않은 API 자격 증명입니다.",
         trace_id=trace_id,
         headers={"WWW-Authenticate": 'Bearer realm="media-orchestrator", error="invalid_token"'},
+    )
+
+
+def enforce_api_auth(  # ---- 4
+    request: Request,
+    settings: PlatformSettings,
+    *,
+    required_role: str,
+) -> str:
+    """제로 트러스트 역할 분리 인증을 검증한다(`client` vs `admin`)."""
+    client_keys = settings.parsed_client_keys()
+    admin_keys = settings.parsed_admin_keys()
+    if not (settings.auth_mode == AuthMode.REQUIRED or bool(client_keys or admin_keys)):
+        return "anonymous-dev"
+
+    presented = _extract_presented_credential(request)
+    trace_id = getattr(request.state, "trace_id", "")
+    if not presented:
+        raise ProblemDetailError(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            title="Authentication Required",
+            error_code="AUTH_MISSING_CREDENTIALS",
+            detail="X-API-Key 또는 Authorization: Bearer 자격 증명이 필요합니다.",
+            trace_id=trace_id,
+            headers={"WWW-Authenticate": 'Bearer realm="media-orchestrator"'},
+        )
+
+    is_admin = _constant_time_in(presented, admin_keys)
+    is_client = is_admin or _constant_time_in(presented, client_keys)
+    return _authorize_presented_role(
+        is_admin=is_admin,
+        is_client=is_client,
+        required_role=required_role,
+        trace_id=trace_id,
     )
 
 

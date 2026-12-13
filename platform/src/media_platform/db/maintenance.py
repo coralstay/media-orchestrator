@@ -183,6 +183,34 @@ class MaintenanceService:
         with self._sqlite_lock:
             yield
 
+    def _mark_stale_job_reaped(
+        self,
+        session: Session,
+        row: DocumentJobRow,
+        *,
+        stale_after_seconds: int,
+        trace_id: str,
+        current: datetime,
+    ) -> None:
+        """단일 좀비 작업을 dead_letter로 전이하고 감사 로그를 같은 트랜잭션에 추가한다."""
+        row.state = DocumentJobState.DEAD_LETTER.value
+        row.etag_version += 1
+        row.error_code = "WORKER_CRASH_STALE_REAPED"
+        row.error_message = f"워커 무응답({stale_after_seconds}초 초과)으로 좀비 작업 회수기가 격리했습니다."
+        row.finished_at = current
+        row.updated_at = current
+        session.add(
+            AdminAuditLogRow(
+                actor_principal=f"system:{self._owner}",
+                action="REAP_STALE_JOB",
+                target_type="DOCUMENT_JOB",
+                target_id=row.job_id,
+                reason=f"stale_after_seconds={stale_after_seconds}",
+                trace_id=trace_id,
+                created_at=current,
+            )
+        )
+
     def reap_stale_running_jobs(
         self,
         *,
@@ -217,22 +245,12 @@ class MaintenanceService:
                 for row in candidates:
                     if not active_budget.try_use():
                         break
-                    row.state = DocumentJobState.DEAD_LETTER.value
-                    row.etag_version += 1
-                    row.error_code = "WORKER_CRASH_STALE_REAPED"
-                    row.error_message = f"워커 무응답({stale_after_seconds}초 초과)으로 좀비 작업 회수기가 격리했습니다."
-                    row.finished_at = current
-                    row.updated_at = current
-                    session.add(
-                        AdminAuditLogRow(
-                            actor_principal=f"system:{self._owner}",
-                            action="REAP_STALE_JOB",
-                            target_type="DOCUMENT_JOB",
-                            target_id=row.job_id,
-                            reason=f"stale_after_seconds={stale_after_seconds}",
-                            trace_id=trace_id,
-                            created_at=current,
-                        )
+                    self._mark_stale_job_reaped(
+                        session,
+                        row,
+                        stale_after_seconds=stale_after_seconds,
+                        trace_id=trace_id,
+                        current=current,
                     )
                     reaped_ids.append(row.job_id)
                 session.commit()

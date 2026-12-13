@@ -340,6 +340,56 @@ class DocumentJobProcessor:  # ---- 2
         )
         return ProcessorOutcome(job_id=job_id, final_state=DocumentJobState.SUCCEEDED)
 
+    def _execute_claimed_job(
+        self,
+        *,
+        job_id: str,
+        trace_id: str,
+        attempt_no: int,
+        row: Any,
+        started: float,
+    ) -> ProcessorOutcome:
+        """선점된 작업을 임시 격리 디렉터리에서 실행하고 성공·실패 결과를 기록한다."""
+        options = row.to_processing_options()
+        with (
+            _TRACER.start_as_current_span("document_worker.process_job") as span,
+            tempfile.TemporaryDirectory(prefix=f"worker_{job_id}_") as tmp_dir,
+        ):
+            span.set_attribute("document.job_id", job_id)
+            span.set_attribute("document.trace_id", trace_id)
+            work_dir = Path(tmp_dir)
+            local_pdf = work_dir / "input.pdf"
+            local_pdf.write_bytes(self._storage.get_bytes(row.input_storage_key))
+            try:
+                exec_result = self._run_isolated_core(
+                    local_pdf=local_pdf,
+                    work_dir=work_dir,
+                    job_id=job_id,
+                    source_filename=row.source_filename,
+                    options=options,
+                )
+            except DocumentCoreError as exc:
+                return self._handle_failure(
+                    _FailureContext(
+                        job_id=job_id,
+                        trace_id=trace_id,
+                        attempt_no=attempt_no,
+                        error=exc,
+                        options=options,
+                        source_filename=row.source_filename,
+                        local_pdf=local_pdf,
+                        work_dir=work_dir,
+                        duration_ms=(time.perf_counter() - started) * 1000.0,
+                    )
+                )
+            return self._complete_job_success(
+                job_id=job_id,
+                trace_id=trace_id,
+                attempt_no=attempt_no,
+                exec_result=exec_result,
+                elapsed_ms=(time.perf_counter() - started) * 1000.0,
+            )
+
     def process_job(self, *, job_id: str, trace_id: str) -> ProcessorOutcome:
         """단일 도큐먼트 작업을 원자 선점 → 다운로드 → 격리 실행 → 성공/실패 영속화 순서로 처리한다."""
         metrics = get_metrics()
@@ -354,54 +404,19 @@ class DocumentJobProcessor:  # ---- 2
             )
             return ProcessorOutcome(job_id=job_id, final_state=DocumentJobState(claim.row.state))
 
-        row = claim.row
-        options = row.to_processing_options()
-        if row.queue_wait_ms is not None:
-            metrics.queue_wait_seconds.observe(row.queue_wait_ms / 1000.0)
+        if claim.row.queue_wait_ms is not None:
+            metrics.queue_wait_seconds.observe(claim.row.queue_wait_ms / 1000.0)
 
         started = time.perf_counter()
         metrics.in_flight_jobs.inc()
         try:
-            with (
-                _TRACER.start_as_current_span("document_worker.process_job") as span,
-                tempfile.TemporaryDirectory(prefix=f"worker_{job_id}_") as tmp_dir,
-            ):
-                span.set_attribute("document.job_id", job_id)
-                span.set_attribute("document.trace_id", trace_id)
-                work_dir = Path(tmp_dir)
-                local_pdf = work_dir / "input.pdf"
-                local_pdf.write_bytes(self._storage.get_bytes(row.input_storage_key))
-
-                try:
-                    exec_result = self._run_isolated_core(
-                        local_pdf=local_pdf,
-                        work_dir=work_dir,
-                        job_id=job_id,
-                        source_filename=row.source_filename,
-                        options=options,
-                    )
-                except DocumentCoreError as exc:
-                    return self._handle_failure(
-                        _FailureContext(
-                            job_id=job_id,
-                            trace_id=trace_id,
-                            attempt_no=claim.attempt_number,
-                            error=exc,
-                            options=options,
-                            source_filename=row.source_filename,
-                            local_pdf=local_pdf,
-                            work_dir=work_dir,
-                            duration_ms=(time.perf_counter() - started) * 1000.0,
-                        )
-                    )
-
-                return self._complete_job_success(
-                    job_id=job_id,
-                    trace_id=trace_id,
-                    attempt_no=claim.attempt_number,
-                    exec_result=exec_result,
-                    elapsed_ms=(time.perf_counter() - started) * 1000.0,
-                )
+            return self._execute_claimed_job(
+                job_id=job_id,
+                trace_id=trace_id,
+                attempt_no=claim.attempt_number,
+                row=claim.row,
+                started=started,
+            )
         finally:
             metrics.in_flight_jobs.dec()
 

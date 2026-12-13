@@ -15,12 +15,11 @@ import { useCallback, useEffect, useState } from "react";
 import { JobHistoryList } from "./components/JobHistoryList";
 import { JobResultPanel } from "./components/JobResultPanel";
 import { PdfUploadCard } from "./components/PdfUploadCard";
+import { useDocumentJobPolling } from "./hooks/useDocumentJobPolling";
 import {
-  ApiRequestError,
   fetchArtifactText,
   fetchReadiness,
   listRecentJobs,
-  pollDocumentJob,
   submitPdfJob,
 } from "./lib/documentApiClient";
 import { TERMINAL_STATES } from "./types/documentApi";
@@ -66,48 +65,21 @@ export function App() {
     [apiKey],
   );
 
-  // 진행 중 작업에 대해 1.5초 간격 조건부 GET(ETag/304) 폴링 수행
-  useEffect(() => {
-    if (!activeJob || TERMINAL_STATES.has(activeJob.state)) {
-      return undefined;
-    }
-    let cancelled = false;
-    let timerId: number | undefined;
+  const handleTerminalJob = useCallback(
+    async (job: DocumentJob) => {
+      await loadPortableMarkdown(job);
+      await refreshHistory();
+    },
+    [loadPortableMarkdown, refreshHistory],
+  );
 
-    async function tick(delayMs: number) {
-      timerId = window.setTimeout(async () => {
-        if (cancelled || !activeJob) return;
-        try {
-          const updated = await pollDocumentJob(activeJob.job_id, apiKey, activeJob.etag);
-          if (cancelled) return;
-          if (updated) {
-            setActiveJob(updated);
-            if (TERMINAL_STATES.has(updated.state)) {
-              await loadPortableMarkdown(updated);
-              await refreshHistory();
-              return;
-            }
-          }
-          void tick(1500);
-        } catch (err) {
-          if (cancelled) return;
-          if (err instanceof ApiRequestError && err.status === 429) {
-            void tick((err.retryAfterSeconds ?? 2) * 1000);
-            return;
-          }
-          setGlobalError(err instanceof Error ? err.message : "상태 조회 중 오류가 발생했습니다.");
-        }
-      }, delayMs);
-    }
-
-    void tick(1500);
-    return () => {
-      cancelled = true;
-      if (timerId !== undefined) {
-        window.clearTimeout(timerId);
-      }
-    };
-  }, [activeJob, apiKey, loadPortableMarkdown, refreshHistory]);
+  useDocumentJobPolling({
+    activeJob,
+    apiKey,
+    onJobUpdated: setActiveJob,
+    onTerminalReached: handleTerminalJob,
+    onError: setGlobalError,
+  });
 
   async function handleSubmitPdf(
     file: File,
