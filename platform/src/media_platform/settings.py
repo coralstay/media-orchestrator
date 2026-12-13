@@ -25,6 +25,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 __all__ = [
     "AuthMode",
+    "DispatchMode",
     "PlatformSettings",
     "StorageBackend",
     "get_settings",
@@ -37,6 +38,13 @@ class StorageBackend(StrEnum):
     LOCAL = "local"
     MINIO = "minio"
     GCS = "gcs"
+
+
+class DispatchMode(StrEnum):
+    """작업 큐 발행 방식(풀 클러스터용 celery vs 서버리스 Cloud Run용 inline 하위 프로세스)."""
+
+    CELERY = "celery"
+    INLINE = "inline"
 
 
 class AuthMode(StrEnum):
@@ -62,6 +70,7 @@ class PlatformSettings(BaseSettings):  # ---- 1
     log_level: str = "INFO"
 
     database_url: str = "sqlite:///./.local_dev_jobs.db"
+    dispatch_mode: DispatchMode = DispatchMode.CELERY
     broker_url: str = "amqp://guest:guest@localhost:5672//"
     redis_url: str = "redis://localhost:6379/0"
 

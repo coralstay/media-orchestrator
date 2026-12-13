@@ -15,7 +15,10 @@
 """도큐먼트 비동기 작업 큐 발행 포트(TaskDispatcherPort) 및 Celery 어댑터."""
 from __future__ import annotations
 
+import subprocess
+import sys
 import threading
+import uuid
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
@@ -29,6 +32,7 @@ __all__ = [
     "GATEWAY_DOCUMENT_QUEUES",
     "CeleryTaskDispatcher",
     "InMemoryTaskDispatcher",
+    "InlineSubprocessTaskDispatcher",
     "TaskDispatcherPort",
 ]
 
@@ -111,6 +115,19 @@ class InMemoryTaskDispatcher:
         with self._lock:
             self.dispatched.append((job_id, trace_id, queue))
             return f"mem-task-{len(self.dispatched)}"
+
+
+class InlineSubprocessTaskDispatcher:
+    """브로커 없는 서버리스 Cloud Run(min=0)용 비동기 격리 하위 프로세스 디스패처(ARCH-01 경계 유지)."""
+
+    def enqueue_document_job(self, *, job_id: str, trace_id: str, queue: str = "document.ingest") -> str:
+        _ = queue
+        task_id = f"inline-{uuid.uuid4().hex[:12]}"
+        subprocess.Popen(  # noqa: S603
+            [sys.executable, "-m", "document_worker.inline_job_runner", job_id, trace_id],
+            close_fds=True,
+        )
+        return task_id
 
 
 # ======== 노트 ========

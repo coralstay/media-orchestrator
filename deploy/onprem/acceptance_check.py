@@ -10,7 +10,7 @@
 # ---
 # [왜] 현장 설치나 클라우드 배포가 끝난 뒤 사람이 눈으로만 확인하면 큐·스토리지·보안 차단 누락을 놓치기 쉽다.
 #   단일 명령으로 정상 문서·악성 문서·메트릭까지 검수 보고서(JSON)를 산출한다.
-# [동작] 대상 URL의 /healthz, /readyz, /metrics를 점검하고 정상/악성 PDF 제출·폴링 결과를 JSON으로 출력한다.
+# [동작] 대상 URL의 /v1/health, /readyz, /metrics를 점검하고 정상/악성 PDF 제출·폴링 결과를 JSON으로 출력한다.
 # [확인] docker compose up -d 후 python3 deploy/onprem/acceptance_check.py --url http://127.0.0.1:8000 실행으로 검증한다.
 # [한계] 실제 VLM GPU 추론 검수는 --vlm-backend vllm 옵션 확장 시 수행한다.
 """현장 설치 및 배포 후 자동 검수(Acceptance) CLI."""
@@ -68,7 +68,7 @@ def _post_multipart_pdf(url: str, filename: str, data: bytes) -> dict[str, Any]:
         return dict(json.loads(resp.read().decode("utf-8")))
 
 
-def _wait_terminal(base_url: str, job_id: str, timeout_sec: float = 30.0) -> dict[str, Any]:
+def _wait_terminal(base_url: str, job_id: str, timeout_sec: float = 60.0) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
         job = _get_json(f"{base_url}/v1/documents/jobs/{job_id}")
@@ -81,7 +81,7 @@ def _wait_terminal(base_url: str, job_id: str, timeout_sec: float = 30.0) -> dic
 def run_acceptance(base_url: str) -> dict[str, Any]:
     """배포된 서비스에 대해 헬스·정상 처리·보안 차단 검수를 수행한다."""
     base = base_url.rstrip("/")
-    health = _get_json(f"{base}/healthz")
+    health = _get_json(f"{base}/v1/health")
     ready = _get_json(f"{base}/readyz")
 
     ok_submit = _post_multipart_pdf(f"{base}/v1/documents/jobs", "accept_ok.pdf", SAMPLE_PDF)

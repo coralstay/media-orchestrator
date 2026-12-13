@@ -234,3 +234,51 @@ def test_subprocess_runner_and_isolation_error_reconstruction(tmp_path: Path) ->
     bad_payload = json.loads(res_bad.read_text(encoding="utf-8"))
     assert bad_payload["ok"] is False
     assert bad_payload["error_category"] == ErrorCategory.SECURITY_BLOCKED.value
+
+
+@pytest.mark.slice
+def test_inline_job_runner_cli_executes_and_validates_args(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from document_worker.inline_job_runner import main as inline_main
+    from media_platform.settings import get_settings
+
+    assert inline_main([]) == 2
+
+    db_url = f"sqlite:///{tmp_path / 'inline.db'}"
+    storage_dir = tmp_path / "inline_storage"
+    repo = DocumentJobRepository(create_session_factory(create_db_engine(db_url)))
+    repo.ensure_schema()
+    storage = LocalFilesystemStorage(storage_dir)
+
+    pdf_bytes = _make_pdf_bytes("Inline Runner Portable Markdown Verification 777")
+    job_id = "doc_inline_cli"
+    key = f"documents/{job_id}/input/inline.pdf"
+    storage.put_bytes(key, pdf_bytes)
+    repo.create_job(
+        NewDocumentJob(
+            job_id=job_id,
+            trace_id="trace-inline-cli",
+            source_filename="inline.pdf",
+            source_sha256=hashlib.sha256(pdf_bytes).hexdigest(),
+            source_size_bytes=len(pdf_bytes),
+            input_storage_key=key,
+            options=DocumentProcessingOptions(vlm_backend=VlmBackend.NONE),
+            initial_state=DocumentJobState.QUEUED,
+        )
+    )
+
+    monkeypatch.setenv("MEDIA_ORCH_ENVIRONMENT", "test")
+    monkeypatch.setenv("MEDIA_ORCH_DATABASE_URL", db_url)
+    monkeypatch.setenv("MEDIA_ORCH_STORAGE_BACKEND", "local")
+    monkeypatch.setenv("MEDIA_ORCH_LOCAL_STORAGE_DIR", str(storage_dir))
+    get_settings.cache_clear()
+    try:
+        assert inline_main([job_id, "trace-inline-cli"]) == 0
+    finally:
+        get_settings.cache_clear()
+
+    done = repo.get_job(job_id)
+    assert done is not None
+    assert done.state == DocumentJobState.SUCCEEDED.value

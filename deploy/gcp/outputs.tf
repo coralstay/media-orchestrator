@@ -17,3 +17,13 @@ output "runtime_service_account_email" {
   description = "런타임·배포 공용 서비스 계정 이메일"
   value       = google_service_account.runtime.email
 }
+
+output "cloud_run_service_url" {
+  description = "배포 B안(managed) Cloud Run 게이트웨이 HTTPS 엔드포인트 URL"
+  value       = length(google_cloud_run_v2_service.gateway) > 0 ? google_cloud_run_v2_service.gateway[0].uri : null
+}
+
+output "monthly_budget_name" {
+  description = "연결된 Google Cloud Billing Budget 리소스 이름"
+  value       = length(google_billing_budget.monthly_cap) > 0 ? google_billing_budget.monthly_cap[0].name : null
+}

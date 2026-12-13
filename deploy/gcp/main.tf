@@ -7,6 +7,10 @@ locals {
   }
 }
 
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
 resource "google_artifact_registry_repository" "app" {
   location      = var.region
   repository_id = local.service_prefix
@@ -48,13 +52,32 @@ resource "google_storage_bucket" "documents" {
 
 resource "google_service_account" "runtime" {
   account_id   = "${local.service_prefix}-run"
-  display_name = "media-orchestrator runtime service account"
+  display_name = "media-orchestrator runtime & OIDC deploy service account"
 }
 
 resource "google_storage_bucket_iam_member" "runtime_storage" {
   bucket = google_storage_bucket.documents.name
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "deployer_ar_writer" {
+  location   = google_artifact_registry_repository.app.location
+  repository = google_artifact_registry_repository.app.repository_id
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+resource "google_project_iam_member" "deployer_run_admin" {
+  project = var.project_id
+  role    = "roles/run.admin"
+  member  = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+resource "google_service_account_iam_member" "deployer_self_act_as" {
+  service_account_id = google_service_account.runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.runtime.email}"
 }
 
 resource "google_iam_workload_identity_pool" "github" {
@@ -86,7 +109,43 @@ resource "google_service_account_iam_member" "github_deploy_wif" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
 }
 
-# 배포 A안(저비용): 단일 Compute Engine VM에서 docker-compose 전체 스택 실행
+# 비용 게이트 2계층: Google Cloud Billing Budget (50% / 80% / 100% 실지출 + 100% 예측 경보)
+resource "google_billing_budget" "monthly_cap" {
+  provider        = google.billing
+  count           = var.billing_account_id != "" ? 1 : 0
+  billing_account = var.billing_account_id
+  display_name    = "${var.project_id} 월간 비용 게이트"
+
+  budget_filter {
+    projects = ["projects/${data.google_project.current.number}"]
+  }
+
+  amount {
+    specified_amount {
+      currency_code = var.monthly_budget_currency
+      units         = var.monthly_budget_units
+    }
+  }
+
+  threshold_rules {
+    threshold_percent = 0.5
+    spend_basis       = "CURRENT_SPEND"
+  }
+  threshold_rules {
+    threshold_percent = 0.8
+    spend_basis       = "CURRENT_SPEND"
+  }
+  threshold_rules {
+    threshold_percent = 1.0
+    spend_basis       = "CURRENT_SPEND"
+  }
+  threshold_rules {
+    threshold_percent = 1.0
+    spend_basis       = "FORECASTED_SPEND"
+  }
+}
+
+# 배포 A안(저비용 VM): 단일 Compute Engine VM에서 docker-compose 전체 스택 실행
 resource "google_compute_instance" "compose_host" {
   count        = var.deploy_mode == "vm_compose" ? 1 : 0
   name         = "${local.service_prefix}-host"
@@ -121,28 +180,42 @@ resource "google_compute_instance" "compose_host" {
 
   metadata = {
     block-project-ssh-keys = "true"
-    enable-oslogin         = "TRUE"
+    enable_oslogin         = "TRUE"
   }
 }
 
-# 배포 B안(완전 관리형): Cloud Run 게이트웨이
+# 배포 B안(완전 관리형 서버리스): Cloud Run 스케일-투-제로(min=0) + 비용 게이트 상한(max=1, cpu_idle=true)
 resource "google_cloud_run_v2_service" "gateway" {
-  count    = var.deploy_mode == "managed" ? 1 : 0
-  name     = "${local.service_prefix}-gateway"
-  location = var.region
-  ingress  = "INGRESS_TRAFFIC_ALL"
-  labels   = local.common_labels
+  count               = var.deploy_mode == "managed" ? 1 : 0
+  name                = "${local.service_prefix}-gateway"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false
+  labels              = local.common_labels
 
   template {
     service_account = google_service_account.runtime.email
+    timeout         = "120s"
     scaling {
       min_instance_count = 0
-      max_instance_count = 4
+      max_instance_count = var.cloud_run_max_instances
     }
     containers {
       image = var.container_image
       ports {
         container_port = 8000
+      }
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "1Gi"
+        }
+        cpu_idle          = true
+        startup_cpu_boost = true
+      }
+      env {
+        name  = "MEDIA_ORCH_ENVIRONMENT"
+        value = "production"
       }
       env {
         name  = "MEDIA_ORCH_STORAGE_BACKEND"
@@ -156,6 +229,18 @@ resource "google_cloud_run_v2_service" "gateway" {
         name  = "MEDIA_ORCH_GCS_PROJECT"
         value = var.project_id
       }
+      env {
+        name  = "MEDIA_ORCH_DISPATCH_MODE"
+        value = "inline"
+      }
+      env {
+        name  = "MEDIA_ORCH_DATABASE_URL"
+        value = "sqlite:////tmp/media_orch.db"
+      }
+      env {
+        name  = "MEDIA_ORCH_HTTP3_ALT_SVC"
+        value = "h3=\":443\"; ma=86400"
+      }
       liveness_probe {
         http_get {
           path = "/healthz"
@@ -163,4 +248,13 @@ resource "google_cloud_run_v2_service" "gateway" {
       }
     }
   }
+}
+
+resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+  count    = var.deploy_mode == "managed" && var.allow_unauthenticated_cloud_run ? 1 : 0
+  project  = google_cloud_run_v2_service.gateway[0].project
+  location = google_cloud_run_v2_service.gateway[0].location
+  name     = google_cloud_run_v2_service.gateway[0].name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }

@@ -49,6 +49,8 @@ jobs:
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
 
       - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
 
       - name: Build immutable container image
         run: |
@@ -94,9 +96,10 @@ jobs:
       - name: Deploy Cloud Run Gateway and run Post-Deployment Acceptance Gate
         run: |
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
             --image="${DEPLOY_IMAGE}" \
             --region="${GCP_REGION}" \
             --platform=managed \
             --quiet
-          SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --region="${GCP_REGION}" --format='value(status.url)')"
+          SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
           python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"

@@ -1,6 +1,6 @@
 # ---
 # title: cost
-# description: GCP Terraform 변경 PR마다 Infracost 월 비용 차이를 코멘트하고 월 $30 상한을 검사하는 워크플로
+# description: GCP Terraform 변경 PR마다 Infracost 월 비용 차이를 코멘트하고 월 $10 상한을 검사하는 워크플로
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
@@ -63,7 +63,7 @@ jobs:
             --repo="$GITHUB_REPOSITORY" --pull-request="${{ github.event.pull_request.number }}" \
             --github-token="$GITHUB_TOKEN" --behavior=update
 
-      - name: Guard monthly budget (<= $30 USD)
+      - name: Guard monthly budget (<= $10 USD)
         if: steps.key.outputs.present == 'true'
         run: |
           python3 - <<'PY'
@@ -72,5 +72,5 @@ jobs:
               data = json.load(fh)
           total = float(data.get("totalMonthlyCost") or 0.0)
           print(f"Estimated monthly GCP cost: USD {total:.2f}")
-          sys.exit(0 if total <= 30.0 else 1)
+          sys.exit(0 if total <= 10.0 else 1)
           PY

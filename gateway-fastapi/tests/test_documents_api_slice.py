@@ -276,3 +276,57 @@ def test_zero_trust_client_vs_admin_auth_separation(tmp_path: Path) -> None:
     )
     assert allowed.status_code == 200
     assert allowed.json()["state"] == "queued"
+
+
+@pytest.mark.slice
+def test_public_v1_health_inline_dispatcher_and_gcs_least_privilege_healthcheck(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+    import sys
+
+    from gateway_fastapi.dispatcher import InlineSubprocessTaskDispatcher
+    from media_platform.storage import GcsStorage
+
+    client, _, _ = _build_slice_client(tmp_path)
+    health_resp = client.get("/v1/health")
+    assert health_resp.status_code == 200
+    assert health_resp.json() == {"status": "ok"}
+
+    spawned: list[tuple[list[str], bool]] = []
+
+    def _fake_popen(cmd: list[str], *, close_fds: bool = False) -> object:
+        spawned.append((cmd, close_fds))
+        return object()
+
+    monkeypatch.setattr(subprocess, "Popen", _fake_popen)
+    task_id = InlineSubprocessTaskDispatcher().enqueue_document_job(
+        job_id="doc_inline_1",
+        trace_id="trace_inline_1",
+    )
+    assert task_id.startswith("inline-")
+    assert spawned == [([sys.executable, "-m", "document_worker.inline_job_runner", "doc_inline_1", "trace_inline_1"], True)]
+
+    class _FakeGcsClient:
+        def __init__(self, *, should_fail: bool = False) -> None:
+            self.should_fail = should_fail
+            self.calls: list[tuple[object, int]] = []
+
+        def list_blobs(self, bucket: object, *, max_results: int = 1) -> list[object]:
+            self.calls.append((bucket, max_results))
+            if self.should_fail:
+                raise RuntimeError("forbidden")
+            return []
+
+    ok_gcs = GcsStorage.__new__(GcsStorage)
+    ok_client = _FakeGcsClient(should_fail=False)
+    ok_gcs._client = ok_client
+    ok_gcs._bucket = "demo-bucket"
+    assert ok_gcs.healthcheck() is True
+    assert ok_client.calls == [("demo-bucket", 1)]
+
+    bad_gcs = GcsStorage.__new__(GcsStorage)
+    bad_gcs._client = _FakeGcsClient(should_fail=True)
+    bad_gcs._bucket = "demo-bucket"
+    assert bad_gcs.healthcheck() is False

@@ -899,6 +899,31 @@
           "documents"
         ]
       }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "healthz_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Healthz V1 Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "외부·클라우드 로드밸런서 공용 생존 확인(Liveness)",
+        "tags": [
+          "ops"
+        ]
+      }
     }
   }
 }

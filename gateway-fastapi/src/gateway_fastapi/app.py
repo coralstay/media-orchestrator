@@ -22,7 +22,11 @@ import structlog
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 
-from gateway_fastapi.dispatcher import CeleryTaskDispatcher, TaskDispatcherPort
+from gateway_fastapi.dispatcher import (
+    CeleryTaskDispatcher,
+    InlineSubprocessTaskDispatcher,
+    TaskDispatcherPort,
+)
 from gateway_fastapi.http_standards import (
     ProblemDetailError,
     build_problem_response,
@@ -36,7 +40,7 @@ from media_platform.observability import (
     new_trace_id,
     render_prometheus_metrics,
 )
-from media_platform.settings import PlatformSettings, get_settings
+from media_platform.settings import DispatchMode, PlatformSettings, get_settings
 from media_platform.storage import StoragePort, build_storage
 
 __all__ = ["create_app", "create_default_container"]
@@ -50,10 +54,14 @@ def create_default_container(settings: PlatformSettings | None = None) -> Gatewa
     if cfg.database_url.startswith("sqlite"):
         repo.ensure_schema()
     storage: StoragePort = build_storage(cfg)
-    dispatcher: TaskDispatcherPort = CeleryTaskDispatcher(
-        broker_url=cfg.broker_url,
-        result_backend=cfg.redis_url,
-    )
+    dispatcher: TaskDispatcherPort
+    if cfg.dispatch_mode == DispatchMode.INLINE:
+        dispatcher = InlineSubprocessTaskDispatcher()
+    else:
+        dispatcher = CeleryTaskDispatcher(
+            broker_url=cfg.broker_url,
+            result_backend=cfg.redis_url,
+        )
     return GatewayContainer(settings=cfg, repo=repo, storage=storage, dispatcher=dispatcher)
 
 
@@ -154,6 +162,7 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
         }
 
     @app.get("/healthz", tags=["ops"], summary="프로세스 생존 확인(Liveness)")
+    @app.get("/v1/health", tags=["ops"], summary="외부·클라우드 로드밸런서 공용 생존 확인(Liveness)")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 

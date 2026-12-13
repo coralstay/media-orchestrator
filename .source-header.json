@@ -16,6 +16,8 @@
     "**/coralstay/document/v1/*_pb2*.py",
     "deploy/gcp/.terraform/**",
     "deploy/gcp/.terraform.lock.hcl",
+    "**/*.tfstate*",
+    "**/*.tfvars",
     "**/*.bak",
     "**/*.bak/**"
   ]

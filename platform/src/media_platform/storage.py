@@ -228,7 +228,9 @@ class GcsStorage:
 
     def healthcheck(self) -> bool:
         try:
-            return bool(self._bucket.exists())
+            # roles/storage.objectUser 최소 권한(storage.objects.list)만으로 버킷 접근 가능 여부를 확인한다.
+            next(iter(self._client.list_blobs(self._bucket, max_results=1)), None)
+            return True
         except Exception:
             return False
 
