@@ -73,53 +73,8 @@ def _rebuild_core_error(payload: dict[str, Any]) -> DocumentCoreError:
     return PermanentDocumentError(message, error_code=code, stage=stage, page_number=page_number)
 
 
-def run_core_isolated(  # ---- 1
-    *,
-    pdf_path: Path,
-    work_dir: Path,
-    job_id: str,
-    source_filename: str,
-    options: DocumentProcessingOptions,
-    timeout_seconds: int,
-    vllm_base_url: str,
-    vllm_api_key: str = "",
-) -> IsolatedExecutionResult:
-    """별도 Python 하위 프로세스에서 document-core를 실행해 크래시·타임아웃을 워커로부터 격리한다."""
-    output_dir = work_dir / "artifacts"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    req_path = work_dir / "subprocess_req.json"
-    res_path = work_dir / "subprocess_res.json"
-    req_path.write_text(
-        json.dumps(
-            {
-                "pdf_path": str(pdf_path),
-                "output_dir": str(output_dir),
-                "job_id": job_id,
-                "source_filename": source_filename,
-                "options": options.model_dump(mode="json"),
-                "vllm_base_url": vllm_base_url,
-                "vllm_api_key": vllm_api_key,
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
-
-    try:
-        completed = subprocess.run(  # noqa: S603
-            [sys.executable, "-m", "document_worker.subprocess_runner", str(req_path), str(res_path)],
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise TransientDocumentError(
-            f"문서 처리 하위 프로세스가 제한 시간({timeout_seconds}초)을 초과해 강제 종료되었습니다.",
-            error_code="WORKER_SUBPROCESS_TIMEOUT",
-            stage="worker_isolation",
-        ) from exc
-
+def _parse_subprocess_response(res_path: Path, completed: subprocess.CompletedProcess[str]) -> IsolatedExecutionResult:
+    """하위 프로세스 결과 파일을 해석하거나 비정상 종료 시 구조화 오류를 발생시킨다."""
     if res_path.is_file():
         payload = json.loads(res_path.read_text(encoding="utf-8"))
         if payload.get("ok"):
@@ -138,6 +93,51 @@ def run_core_isolated(  # ---- 1
         error_code="WORKER_SUBPROCESS_CRASHED",
         stage="worker_isolation",
     )
+
+
+def run_core_isolated(  # ---- 1
+    *,
+    pdf_path: Path,
+    work_dir: Path,
+    job_id: str,
+    source_filename: str,
+    options: DocumentProcessingOptions,
+    timeout_seconds: int,
+    vllm_base_url: str,
+    vllm_api_key: str = "",
+) -> IsolatedExecutionResult:
+    """별도 Python 하위 프로세스에서 document-core를 실행해 크래시·타임아웃을 워커로부터 격리한다."""
+    output_dir = work_dir / "artifacts"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    req_path = work_dir / "subprocess_req.json"
+    res_path = work_dir / "subprocess_res.json"
+    req_payload = {
+        "pdf_path": str(pdf_path),
+        "output_dir": str(output_dir),
+        "job_id": job_id,
+        "source_filename": source_filename,
+        "options": options.model_dump(mode="json"),
+        "vllm_base_url": vllm_base_url,
+        "vllm_api_key": vllm_api_key,
+    }
+    req_path.write_text(json.dumps(req_payload, ensure_ascii=False), encoding="utf-8")
+
+    try:
+        completed = subprocess.run(  # noqa: S603
+            [sys.executable, "-m", "document_worker.subprocess_runner", str(req_path), str(res_path)],
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise TransientDocumentError(
+            f"문서 처리 하위 프로세스가 제한 시간({timeout_seconds}초)을 초과해 강제 종료되었습니다.",
+            error_code="WORKER_SUBPROCESS_TIMEOUT",
+            stage="worker_isolation",
+        ) from exc
+
+    return _parse_subprocess_response(res_path, completed)
 
 
 _REDIS_COMPARE_AND_DELETE_LUA = """

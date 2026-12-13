@@ -22,6 +22,8 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from gateway_fastapi.http_standards import (
     ProblemDetailError,
@@ -227,6 +229,27 @@ def _build_lifespan(container: GatewayContainer) -> Callable[[FastAPI], AsyncIte
     return lifespan
 
 
+def _register_frontend_static_routes(app: FastAPI, container: GatewayContainer) -> None:
+    """빌드된 PDF 업로드 웹 UI 정적 산출물이 존재하면 `/`와 `/assets`로 서빙한다."""
+    dist_dir = container.settings.frontend_dist_dir
+    index_html = dist_dir / "index.html"
+    if not index_html.is_file():
+        return
+    assets_dir = dist_dir / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+    @app.get("/", include_in_schema=False)
+    def serve_frontend_index() -> FileResponse:
+        return FileResponse(
+            index_html,
+            headers={
+                "Cache-Control": "no-cache",
+                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+            },
+        )
+
+
 def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
     """의존성 컨테이너를 주입받아 HTTP/REST 표준 준수 게이트웨이 FastAPI 애플리케이션을 생성한다."""
     active_container = container or create_default_container()
@@ -248,6 +271,7 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
     _register_http_middleware(app, active_container)
     _register_system_routes(app, active_container)
     app.include_router(documents_router)
+    _register_frontend_static_routes(app, active_container)
     return app
 
 

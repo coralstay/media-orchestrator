@@ -55,6 +55,25 @@ jobs:
           terraform -chdir=deploy/gcp validate
           terraform -chdir=deploy/gcp test
 
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install, test, and build PDF upload frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run test
+          npm run build
+
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

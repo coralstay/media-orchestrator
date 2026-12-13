@@ -21,26 +21,13 @@ from pathlib import Path
 
 import pymupdf
 
-from document_core.extractors.ports import ExtractedDocument, ExtractedPage
+from document_core.extractors.ports import ExtractedDocument, ExtractedPage, resolve_bounded_page_numbers
 from document_core.shared.atomic_io import atomic_write_bytes
 from document_core.shared.errors import CorruptedDocumentError, ResourceLimitError
 from document_core.shared.text_normalization import normalize_line_endings, normalize_nfc
 from media_contracts.document.v1.schemas import DocumentProcessingOptions, VlmBackend
 
 __all__ = ["PyMuPdfExtractor"]
-
-
-def _resolve_page_indices(total_pages: int, page_range: tuple[int, int] | None) -> range:
-    if page_range is None:
-        return range(1, total_pages + 1)
-    start, end = page_range
-    if start > total_pages:
-        raise CorruptedDocumentError(
-            f"요청한 시작 페이지({start})가 문서 전체 페이지 수({total_pages})를 초과합니다.",
-            error_code="DOC_PAGE_RANGE_OUT_OF_BOUNDS",
-            stage="extract",
-        )
-    return range(start, min(end, total_pages) + 1)
 
 
 def _render_page_png_bounded(
@@ -66,6 +53,35 @@ def _render_page_png_bounded(
     target = render_dir / f"page_{page_number:04d}.png"
     atomic_write_bytes(target, pixmap.tobytes("png"))
     return target
+
+
+def _extract_single_page(
+    doc: pymupdf.Document,
+    page_number: int,
+    *,
+    options: DocumentProcessingOptions,
+    render_dir: Path | None,
+) -> ExtractedPage:
+    """단일 PyMuPDF 페이지에서 정렬 텍스트를 추출하고 필요 시 안전 PNG를 렌더링한다."""
+    page = doc.load_page(page_number - 1)
+    raw_text = normalize_nfc(normalize_line_endings(page.get_text("text", sort=True)))
+    image_path: Path | None = None
+    if render_dir is not None and options.vlm_backend != VlmBackend.NONE:
+        image_path = _render_page_png_bounded(
+            page,
+            page_number=page_number,
+            dpi=options.render_dpi,
+            max_pixels=options.max_rendered_pixels_per_page,
+            render_dir=render_dir,
+        )
+    return ExtractedPage(
+        page_number=page_number,
+        width_pt=float(page.rect.width),
+        height_pt=float(page.rect.height),
+        text=raw_text.strip(),
+        has_images=bool(page.get_images(full=False)),
+        image_path=image_path,
+    )
 
 
 class PyMuPdfExtractor:  # ---- 2
@@ -101,47 +117,12 @@ class PyMuPdfExtractor:  # ---- 2
                     error_code="DOC_ENCRYPTED_PDF",
                     stage="extract",
                 )
-
             total_pages = doc.page_count
-            if total_pages <= 0:
-                raise CorruptedDocumentError(
-                    "페이지가 0개인 PDF는 처리할 수 없습니다.",
-                    error_code="DOC_ZERO_PAGES",
-                    stage="extract",
-                )
-
-            page_numbers = _resolve_page_indices(total_pages, options.page_range)
-            if len(page_numbers) > options.max_pages:
-                raise ResourceLimitError(
-                    f"처리 대상 페이지 수({len(page_numbers)})가 상한({options.max_pages})을 초과했습니다.",
-                    error_code="DOC_MAX_PAGES_EXCEEDED",
-                    stage="extract",
-                )
-
-            should_render = render_dir is not None and options.vlm_backend != VlmBackend.NONE
-            extracted_pages: list[ExtractedPage] = []
-            for page_number in page_numbers:
-                page = doc.load_page(page_number - 1)
-                raw_text = normalize_nfc(normalize_line_endings(page.get_text("text", sort=True)))
-                image_path: Path | None = None
-                if should_render and render_dir is not None:
-                    image_path = _render_page_png_bounded(
-                        page,
-                        page_number=page_number,
-                        dpi=options.render_dpi,
-                        max_pixels=options.max_rendered_pixels_per_page,
-                        render_dir=render_dir,
-                    )
-                extracted_pages.append(
-                    ExtractedPage(
-                        page_number=page_number,
-                        width_pt=float(page.rect.width),
-                        height_pt=float(page.rect.height),
-                        text=raw_text.strip(),
-                        has_images=bool(page.get_images(full=False)),
-                        image_path=image_path,
-                    )
-                )
+            page_numbers = resolve_bounded_page_numbers(total_pages, options)
+            extracted_pages = [
+                _extract_single_page(doc, page_number, options=options, render_dir=render_dir)
+                for page_number in page_numbers
+            ]
 
         return ExtractedDocument(
             total_pages=total_pages,

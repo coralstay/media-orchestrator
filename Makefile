@@ -11,7 +11,7 @@ PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost sonar-up sonar-down
+.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -95,3 +95,9 @@ sonar-up: ## 로컬 SonarQube Community 서버 기동 (http://127.0.0.1:9000)
 
 sonar-down: ## 로컬 SonarQube Community 서버 중지 및 정리
 	docker compose -f deploy/sonar/compose.yaml down -v
+
+frontend-test: ## 프론트엔드(Vite+React+TypeScript) Vitest 단위·슬라이스 테스트 실행
+	cd frontend && npm run test
+
+frontend-build: ## 프론트엔드 정적 번들(frontend/dist) 타입 검사 및 빌드
+	cd frontend && npm run build

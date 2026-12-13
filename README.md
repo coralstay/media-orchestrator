@@ -102,7 +102,8 @@ make down
 
 ### 3.4 Google Cloud Platform 서버리스 운영 배포 (Cloud Run v2 + 10달러 비용 게이트)
 
-- **라이브 서비스 주소**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app` (`asia-northeast3`, 전용 프로젝트 `media-orchestrator-coralstay`)
+- **라이브 PDF 업로드 웹 UI**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/` (PDF 전용 업로드 · 포터블 마크다운 미리보기 · 4종 산출물 및 실패 번들 다운로드, 추가 클라우드 비용 0원)
+- **대화형 Swagger API 문서**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/docs` (`asia-northeast3`, 전용 프로젝트 `media-orchestrator-coralstay`)
 - **프로토콜 및 보안**: 앞단 Google Frontend `HTTP/2` · `HTTP/3(Alt-Svc)`, Secret Manager 기반 Zero Trust 역할 분리 인증(`MEDIA_ORCH_AUTH_MODE=required`, `client` vs `admin` API 키), 분당 60회 슬라이딩 윈도우 요청 속도 제한(`429 Too Many Requests` · RFC 9457)
 - **3계층 월 10달러 비용 게이트**:
   1. Cloud Run 물리 상한(`min_instance_count=0`, `max_instance_count=1`, `cpu=1`, `memory=1Gi`, `cpu_idle=true`) — 유휴 시 컴퓨팅 비용 0원

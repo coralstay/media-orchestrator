@@ -169,39 +169,23 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
                 dangerous_tags=list(preflight.dangerous_tags),
             )
 
-    def ProcessDocument(  # noqa: N802
-        self,
-        request: pb2.ProcessDocumentRequest,
-        context: grpc.ServicerContext,
-    ) -> pb2.ProcessDocumentResponse:
-        """PDF 바이트를 문서 코어 파이프라인으로 처리해 포터블 마크다운 및 페이지 품질을 반환한다."""
-        if not request.pdf_bytes:
-            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "pdf_bytes는 비어 있을 수 없습니다.")
+    @staticmethod
+    def _build_processing_options(request: pb2.ProcessDocumentRequest) -> DocumentProcessingOptions:
+        """Protobuf 요청 메시지를 도메인 불변 DocumentProcessingOptions로 변환한다."""
         formats = tuple(
             _PROTO_TO_FORMAT[item] for item in request.output_formats if item in _PROTO_TO_FORMAT
         ) or (OutputFormat.PORTABLE_MARKDOWN,)
-        options = DocumentProcessingOptions(
+        return DocumentProcessingOptions(
             extractor=_PROTO_TO_EXTRACTOR.get(request.extractor, ExtractorBackend.PYMUPDF),
             vlm_backend=_PROTO_TO_VLM.get(request.vlm_backend, VlmBackend.NONE),
             output_formats=formats,
             reject_dangerous_pdf=request.reject_dangerous_pdf,
             max_pages=request.max_pages if request.max_pages > 0 else 500,
         )
-        with tempfile.TemporaryDirectory(prefix="grpc_process_") as tmp_dir:
-            pdf_path = Path(tmp_dir) / "input.pdf"
-            pdf_path.write_bytes(request.pdf_bytes)
-            try:
-                output = self._pipeline.process(
-                    pdf_path,
-                    job_id=request.job_id or "grpc_job",
-                    options=options,
-                    source_filename=request.source_filename or "document.pdf",
-                )
-            except DocumentCoreError as exc:
-                _LOG.warning("grpc_process_failed", job_id=request.job_id, error_code=exc.error_code)
-                _abort_with_core_error(context, exc)
-                raise  # pragma: no cover
 
+    @staticmethod
+    def _build_process_response(output: Any) -> pb2.ProcessDocumentResponse:
+        """코어 파이프라인 정본 출력을 Protobuf 응답 메시지로 직렬화한다."""
         pmd_text = render_portable_markdown(output.document)
         pmd_report = validate_portable_markdown(pmd_text)
         generated_ts = Timestamp()
@@ -226,6 +210,31 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
             ],
             generated_at=generated_ts,
         )
+
+    def ProcessDocument(  # noqa: N802
+        self,
+        request: pb2.ProcessDocumentRequest,
+        context: grpc.ServicerContext,
+    ) -> pb2.ProcessDocumentResponse:
+        """PDF 바이트를 문서 코어 파이프라인으로 처리해 포터블 마크다운 및 페이지 품질을 반환한다."""
+        if not request.pdf_bytes:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "pdf_bytes는 비어 있을 수 없습니다.")
+        options = self._build_processing_options(request)
+        with tempfile.TemporaryDirectory(prefix="grpc_process_") as tmp_dir:
+            pdf_path = Path(tmp_dir) / "input.pdf"
+            pdf_path.write_bytes(request.pdf_bytes)
+            try:
+                output = self._pipeline.process(
+                    pdf_path,
+                    job_id=request.job_id or "grpc_job",
+                    options=options,
+                    source_filename=request.source_filename or "document.pdf",
+                )
+            except DocumentCoreError as exc:
+                _LOG.warning("grpc_process_failed", job_id=request.job_id, error_code=exc.error_code)
+                _abort_with_core_error(context, exc)
+                raise  # pragma: no cover
+        return self._build_process_response(output)
 
 
 def create_grpc_server(

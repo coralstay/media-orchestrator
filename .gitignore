@@ -16,6 +16,8 @@ deploy/gcp/.terraform.lock.hcl
 .env
 bin/
 dist/
+frontend/node_modules/
+frontend/dist/
 *.egg-info/
 **/.terraform/
 coverage.xml

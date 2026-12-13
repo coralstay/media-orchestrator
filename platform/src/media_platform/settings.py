@@ -91,8 +91,9 @@ class PlatformSettings(BaseSettings):  # ---- 1
     internal_service_token: str = ""
     rate_limit_requests_per_minute: int = Field(default=0, ge=0, le=10000)
 
-    # HTTP/3(QUIC, RFC 9114) Alt-Svc 광고 및 내부 gRPC 바인딩
+    # HTTP/3(QUIC, RFC 9114) Alt-Svc 광고, 정적 웹 UI 디렉터리 및 내부 gRPC 바인딩
     http3_alt_svc: str = ""
+    frontend_dist_dir: Path = Path("frontend/dist")
     grpc_listen_addr: str = "127.0.0.1:50051"
 
     vllm_base_url: str = "http://localhost:8000"

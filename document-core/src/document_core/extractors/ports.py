@@ -20,12 +20,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from document_core.shared.errors import CorruptedDocumentError, ResourceLimitError
 from media_contracts.document.v1.schemas import DocumentProcessingOptions
 
 __all__ = [
     "ExtractedDocument",
     "ExtractedPage",
     "PageExtractorPort",
+    "resolve_bounded_page_numbers",
 ]
 
 
@@ -71,6 +73,35 @@ class PageExtractorPort(Protocol):  # ---- 1
     ) -> ExtractedDocument:
         """PDF에서 페이지 텍스트와(필요 시) 페이지 PNG 이미지를 추출해 반환한다."""
         ...
+
+
+def resolve_bounded_page_numbers(total_pages: int, options: DocumentProcessingOptions) -> range:
+    """문서 전체 페이지 수와 처리 옵션(page_range · max_pages)을 검증해 추출 페이지 범위를 반환한다."""
+    if total_pages <= 0:
+        raise CorruptedDocumentError(
+            "페이지가 0개인 PDF는 처리할 수 없습니다.",
+            error_code="DOC_ZERO_PAGES",
+            stage="extract",
+        )
+    if options.page_range is None:
+        page_numbers = range(1, total_pages + 1)
+    else:
+        start, end = options.page_range
+        if start > total_pages:
+            raise CorruptedDocumentError(
+                f"요청한 시작 페이지({start})가 문서 전체 페이지 수({total_pages})를 초과합니다.",
+                error_code="DOC_PAGE_RANGE_OUT_OF_BOUNDS",
+                stage="extract",
+            )
+        page_numbers = range(start, min(end, total_pages) + 1)
+
+    if len(page_numbers) > options.max_pages:
+        raise ResourceLimitError(
+            f"처리 대상 페이지 수({len(page_numbers)})가 상한({options.max_pages})을 초과했습니다.",
+            error_code="DOC_MAX_PAGES_EXCEEDED",
+            stage="extract",
+        )
+    return page_numbers
 
 
 # ======== 노트 ========

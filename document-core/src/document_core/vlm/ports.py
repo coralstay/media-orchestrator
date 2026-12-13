@@ -66,6 +66,52 @@ class VlmClient(Protocol):  # ---- 1
         ...
 
 
+def _load_gemini_modules(api_key: str | None) -> tuple[str, Any, Any]:
+    """GEMINI_API_KEY 및 선택 패키지 `google-genai`를 검증하고 모듈을 지연 로드한다."""
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    if not key:
+        raise PermanentDocumentError(
+            "GEMINI_API_KEY 환경 변수가 설정되어 있지 않습니다.",
+            error_code="VLM_GEMINI_KEY_MISSING",
+            stage="vlm",
+        )
+    try:
+        genai_mod = importlib.import_module("google.genai")
+        types_mod = importlib.import_module("google.genai.types")
+    except ImportError as exc:
+        raise PermanentDocumentError(
+            "`google-genai` 선택 패키지가 설치되어 있지 않습니다.",
+            error_code="VLM_GEMINI_SDK_MISSING",
+            stage="vlm",
+        ) from exc
+    return key, genai_mod, types_mod
+
+
+def _parse_gemini_response(response: Any, *, elapsed: float) -> VlmCallResult:
+    """Gemini 응답 객체에서 토큰 사용량·로그 확률 기반 신뢰도를 추출해 VlmCallResult로 변환한다."""
+    usage = getattr(response, "usage_metadata", None)
+    prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+    candidate_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+    thought_tokens = int(getattr(usage, "thoughts_token_count", 0) or 0)
+    total_tokens = int(getattr(usage, "total_token_count", prompt_tokens + candidate_tokens) or 0)
+
+    candidates = getattr(response, "candidates", None) or ()
+    avg_logprobs = float(getattr(candidates[0], "avg_logprobs", 0.0) or 0.0) if candidates else 0.0
+    perplexity = round(math.exp(-avg_logprobs), 4) if avg_logprobs < 0.0 else 1.0
+    confidence = round(math.exp(avg_logprobs), 4) if avg_logprobs < 0.0 else 1.0
+    return VlmCallResult(
+        text=str(getattr(response, "text", "") or ""),
+        tokens=total_tokens,
+        prompt_tokens=prompt_tokens,
+        candidate_tokens=candidate_tokens,
+        thought_tokens=thought_tokens,
+        seconds=elapsed,
+        avg_logprobs=avg_logprobs,
+        perplexity=perplexity,
+        confidence=confidence,
+    )
+
+
 @dataclass(slots=True)
 class GeminiVlmClient:  # ---- 2
     """선택 의존성 `google-genai` 기반 Gemini 추론 클라이언트 어댑터."""
@@ -81,23 +127,7 @@ class GeminiVlmClient:  # ---- 2
         thinking_budget: int = 0,
     ) -> VlmCallResult:
         """`google-genai`를 지연 로드해 Gemini API를 호출하고 오류를 표준 예외로 승격한다."""
-        key = (self.api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
-        if not key:
-            raise PermanentDocumentError(
-                "GEMINI_API_KEY 환경 변수가 설정되어 있지 않습니다.",
-                error_code="VLM_GEMINI_KEY_MISSING",
-                stage="vlm",
-            )
-        try:
-            genai_mod = importlib.import_module("google.genai")
-            types_mod = importlib.import_module("google.genai.types")
-        except ImportError as exc:
-            raise PermanentDocumentError(
-                "`google-genai` 선택 패키지가 설치되어 있지 않습니다.",
-                error_code="VLM_GEMINI_SDK_MISSING",
-                stage="vlm",
-            ) from exc
-
+        key, genai_mod, types_mod = _load_gemini_modules(self.api_key)
         client = genai_mod.Client(api_key=key)
         contents: list[Any] = [prompt]
         if image is not None:
@@ -116,29 +146,7 @@ class GeminiVlmClient:  # ---- 2
                 category=ErrorCategory.TRANSIENT,
                 stage="vlm",
             ) from exc
-        elapsed = time.perf_counter() - started
-
-        usage = getattr(response, "usage_metadata", None)
-        prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
-        candidate_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
-        thought_tokens = int(getattr(usage, "thoughts_token_count", 0) or 0)
-        total_tokens = int(getattr(usage, "total_token_count", prompt_tokens + candidate_tokens) or 0)
-
-        candidates = getattr(response, "candidates", None) or ()
-        avg_logprobs = float(getattr(candidates[0], "avg_logprobs", 0.0) or 0.0) if candidates else 0.0
-        perplexity = round(math.exp(-avg_logprobs), 4) if avg_logprobs < 0.0 else 1.0
-        confidence = round(math.exp(avg_logprobs), 4) if avg_logprobs < 0.0 else 1.0
-        return VlmCallResult(
-            text=str(getattr(response, "text", "") or ""),
-            tokens=total_tokens,
-            prompt_tokens=prompt_tokens,
-            candidate_tokens=candidate_tokens,
-            thought_tokens=thought_tokens,
-            seconds=elapsed,
-            avg_logprobs=avg_logprobs,
-            perplexity=perplexity,
-            confidence=confidence,
-        )
+        return _parse_gemini_response(response, elapsed=time.perf_counter() - started)
 
 
 # ======== 노트 ========

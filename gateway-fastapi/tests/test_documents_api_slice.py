@@ -368,3 +368,33 @@ def test_sliding_window_rate_limit_enforces_429_and_exempts_health(tmp_path: Pat
     # 다른 IP는 독립 버킷, /v1/health는 속도 제한 면제
     assert client.get("/v1/documents/jobs", headers={"X-Forwarded-For": "203.0.113.11"}).status_code == 200
     assert client.get("/v1/health", headers={"X-Forwarded-For": "203.0.113.10"}).status_code == 200
+
+
+@pytest.mark.slice
+def test_frontend_static_ui_root_serves_html_with_csp_when_dist_present(tmp_path: Path) -> None:
+    dist_dir = tmp_path / "dist"
+    (dist_dir / "assets").mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<!doctype html><html><body>PDF Studio</body></html>", encoding="utf-8")
+    (dist_dir / "assets" / "app.js").write_text("console.log('ok');", encoding="utf-8")
+
+    settings = PlatformSettings(
+        environment="test",
+        database_url=f"sqlite:///{tmp_path / 'ui.db'}",
+        local_storage_dir=tmp_path / "ui_storage",
+        frontend_dist_dir=dist_dir,
+    )
+    repo = DocumentJobRepository(create_session_factory(create_db_engine(settings.database_url)))
+    repo.ensure_schema()
+    container = GatewayContainer(
+        settings=settings,
+        repo=repo,
+        storage=LocalFilesystemStorage(settings.local_storage_dir),
+        dispatcher=InMemoryTaskDispatcher(),
+    )
+    client = TestClient(create_app(container))
+
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert "PDF Studio" in root_resp.text
+    assert "default-src 'self'" in root_resp.headers["content-security-policy"]
+    assert client.get("/assets/app.js").status_code == 200

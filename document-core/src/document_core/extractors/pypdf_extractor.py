@@ -19,12 +19,32 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from document_core.extractors.ports import ExtractedDocument, ExtractedPage
-from document_core.shared.errors import CorruptedDocumentError, ResourceLimitError
+from document_core.extractors.ports import ExtractedDocument, ExtractedPage, resolve_bounded_page_numbers
+from document_core.shared.errors import CorruptedDocumentError
 from document_core.shared.text_normalization import normalize_line_endings, normalize_nfc
 from media_contracts.document.v1.schemas import DocumentProcessingOptions
 
 __all__ = ["PyPdfExtractor"]
+
+
+def _open_pypdf_reader(pdf_path: Path, options: DocumentProcessingOptions) -> tuple[PdfReader, bool]:
+    """pypdf 리더를 열고 암호화 정책을 검증한다."""
+    try:
+        reader = PdfReader(str(pdf_path))
+    except Exception as exc:
+        raise CorruptedDocumentError(
+            f"pypdf가 PDF를 열지 못했습니다: {exc}",
+            error_code="DOC_PYPDF_OPEN_FAILED",
+            stage="extract",
+        ) from exc
+    is_encrypted = bool(reader.is_encrypted)
+    if is_encrypted and options.reject_encrypted_pdf:
+        raise CorruptedDocumentError(
+            "암호화된 PDF는 처리할 수 없습니다.",
+            error_code="DOC_ENCRYPTED_PDF",
+            stage="extract",
+        )
+    return reader, is_encrypted
 
 
 class PyPdfExtractor:
@@ -44,49 +64,9 @@ class PyPdfExtractor:
     ) -> ExtractedDocument:
         """pypdf로 페이지별 텍스트를 추출해 ExtractedDocument를 반환한다."""
         _ = render_dir
-        try:
-            reader = PdfReader(str(pdf_path))
-        except Exception as exc:
-            raise CorruptedDocumentError(
-                f"pypdf가 PDF를 열지 못했습니다: {exc}",
-                error_code="DOC_PYPDF_OPEN_FAILED",
-                stage="extract",
-            ) from exc
-
-        is_encrypted = bool(reader.is_encrypted)
-        if is_encrypted and options.reject_encrypted_pdf:
-            raise CorruptedDocumentError(
-                "암호화된 PDF는 처리할 수 없습니다.",
-                error_code="DOC_ENCRYPTED_PDF",
-                stage="extract",
-            )
-
+        reader, is_encrypted = _open_pypdf_reader(pdf_path, options)
         total_pages = len(reader.pages)
-        if total_pages <= 0:
-            raise CorruptedDocumentError(
-                "페이지가 0개인 PDF는 처리할 수 없습니다.",
-                error_code="DOC_ZERO_PAGES",
-                stage="extract",
-            )
-
-        if options.page_range is None:
-            page_numbers = range(1, total_pages + 1)
-        else:
-            start, end = options.page_range
-            if start > total_pages:
-                raise CorruptedDocumentError(
-                    f"요청한 시작 페이지({start})가 문서 전체 페이지 수({total_pages})를 초과합니다.",
-                    error_code="DOC_PAGE_RANGE_OUT_OF_BOUNDS",
-                    stage="extract",
-                )
-            page_numbers = range(start, min(end, total_pages) + 1)
-
-        if len(page_numbers) > options.max_pages:
-            raise ResourceLimitError(
-                f"처리 대상 페이지 수({len(page_numbers)})가 상한({options.max_pages})을 초과했습니다.",
-                error_code="DOC_MAX_PAGES_EXCEEDED",
-                stage="extract",
-            )
+        page_numbers = resolve_bounded_page_numbers(total_pages, options)
 
         extracted: list[ExtractedPage] = []
         for page_number in page_numbers:
@@ -103,7 +83,6 @@ class PyPdfExtractor:
                     image_path=None,
                 )
             )
-
         return ExtractedDocument(
             total_pages=total_pages,
             pages=tuple(extracted),

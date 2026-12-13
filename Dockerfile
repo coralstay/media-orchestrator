@@ -1,4 +1,13 @@
 # syntax=docker/dockerfile:1.7
+# ── Stage 0: 프론트엔드 PDF 업로드 스튜디오 정적 빌드 (런타임 이미지에 Node.js 미포함) ──
+FROM node:24-alpine AS frontend-builder
+
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend ./
+RUN npm run build
+
 # ── Stage 1: 의존성 설치 및 빌드 전용 도구(pip·setuptools) 제거 ────────────────────
 FROM python:3.14-slim AS builder
 
@@ -37,6 +46,7 @@ RUN /usr/local/bin/python -m pip uninstall -y pip \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=frontend-builder --chown=appuser:appuser /frontend/dist ./frontend/dist
 COPY --chown=appuser:appuser platform/alembic.ini ./platform/alembic.ini
 COPY --chown=appuser:appuser platform/alembic ./platform/alembic
 
