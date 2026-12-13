@@ -35,7 +35,7 @@ jobs:
 
       - name: Install dependencies (Python 3.14)
         run: |
-          uv venv --python 3.14 .venv
+          uv venv --clear --python 3.14 .venv
           uv pip install --python .venv/bin/python -e ".[backend,dev]"
 
       - name: Lint (Ruff + Bandit S rules)
@@ -67,7 +67,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv venv --python 3.14 .venv
+          uv venv --clear --python 3.14 .venv
           uv pip install --python .venv/bin/python -e ".[backend,dev]"
 
       - name: L9 Line & Branch Coverage Floor (>=80%)
@@ -95,7 +95,7 @@ jobs:
 
       - name: Install test client dependencies
         run: |
-          uv venv --python 3.14 .venv
+          uv venv --clear --python 3.14 .venv
           uv pip install --python .venv/bin/python -e ".[backend,dev]"
 
       - name: Start full stack (PostgreSQL · RabbitMQ · Redis · MinIO · Gateway · Worker · Prometheus)

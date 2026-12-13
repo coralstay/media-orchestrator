@@ -57,7 +57,7 @@ jobs:
           echo "DEPLOY_IMAGE=${IMAGE}" >> "$GITHUB_ENV"
 
       - name: Pre-release CVE Gate (NIST SSDF / Trivy HIGH+CRITICAL exit-code=1)
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.DEPLOY_IMAGE }}
           severity: HIGH,CRITICAL
@@ -65,7 +65,7 @@ jobs:
           exit-code: "1"
 
       - name: Generate CycloneDX SBOM for release artifact
-        uses: aquasecurity/trivy-action@0.29.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.DEPLOY_IMAGE }}
           format: cyclonedx

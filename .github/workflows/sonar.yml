@@ -55,7 +55,7 @@ jobs:
 
       - name: Generate Python coverage.xml for SonarQube
         run: |
-          uv venv --python 3.14 .venv
+          uv venv --clear --python 3.14 .venv
           uv pip install --python .venv/bin/python -e ".[backend,dev]"
           .venv/bin/pytest -m "unit or arch or slice or contract" \
             --cov=document_core --cov=media_contracts --cov=media_platform \
