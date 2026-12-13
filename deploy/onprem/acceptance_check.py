@@ -93,14 +93,21 @@ def _wait_terminal(
     job_id: str,
     *,
     headers: dict[str, str] | None = None,
-    timeout_sec: float = 60.0,
+    timeout_sec: float = 90.0,
 ) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
-        job = _get_json(f"{base_url}/v1/documents/jobs/{job_id}", headers=headers)
+        try:
+            job = _get_json(f"{base_url}/v1/documents/jobs/{job_id}", headers=headers)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                retry_after = int(exc.headers.get("Retry-After", "2"))
+                time.sleep(min(max(retry_after, 1), 10))
+                continue
+            raise
         if job.get("state") in {"succeeded", "rejected", "dead_letter"}:
             return job
-        time.sleep(0.5)
+        time.sleep(1.5)
     raise TimeoutError(f"작업 {job_id} 타임아웃")
 
 
