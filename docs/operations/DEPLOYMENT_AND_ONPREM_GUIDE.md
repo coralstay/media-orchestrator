@@ -106,26 +106,24 @@ docker compose -f deploy/gpu/docker-compose.vllm.yml up -d
 
 | 모드 (`var.deploy_mode`) | 프로비저닝 리소스 | 예상 비용 | 권장 용도 |
 | :--- | :--- | :--- | :--- |
-| `vm_compose` (기본값) | `Artifact Registry` + `Google Cloud Storage` 버킷 + `Compute Engine (e2-medium)` 단일 VM 위 `docker-compose` | 월 $30 미만 (`Infracost` 가드 통과) | 개인 학습, 데모, 저비용 검증 환경 |
-| `managed` | `Artifact Registry` + `Google Cloud Storage` + `Cloud Run` + `Cloud SQL (PostgreSQL)` + `Memorystore (Redis)` | 트래픽·스펙 비례 | 고가용성 클라우드 상용 환경 |
+| `managed` (기본값) | `Artifact Registry` + `Google Cloud Storage` + `Cloud Run v2` (`min=0, max=1`, 유휴 0원, 임시 SQLite `/tmp/media_orch.db` + 인라인 하위 프로세스) + `Secret Manager` + `Cloud Billing Budget (14,000 KRW)` | 월 `$10 USD` 이하 (`Infracost` + 예산 경보 + 인스턴스 상한 3계층 게이트) | 서버리스 저비용 운영·검수 환경 |
+| `vm_compose` | `Artifact Registry` + `Google Cloud Storage` + `Compute Engine (e2-medium)` 단일 VM 위 `docker-compose` (`PostgreSQL`·`RabbitMQ`·`Redis`·`MinIO`) | VM 상시 가동 기준 월 `$25~30` 대 | 단일 서버 전체 비동기 스택 검증 환경 |
 
 ### 3.2 `Terraform` 사전 검증 및 수동 적용
 
 ```bash
 make gcp-validate
 
-# 변경 계획(Plan) 확인 — 실제 과금 리소스 생성 전 반드시 검토
+# 변경 계획(Plan) 확인 — 실제 과금 리소스 생성 전 반드시 검토 (전체 스택 VM 검증 시 vm_compose 지정)
 terraform -chdir=deploy/gcp plan \
   -var="project_id=<대상-GCP-프로젝트-ID>" \
-  -var="deploy_mode=vm_compose"
+  -var="deploy_mode=managed"
 ```
 
 ### 3.3 `GitHub Actions` 무키(`OIDC`) 자동 배포 준비
 
-1. `terraform apply` 출력값(`workload_identity_provider`, `deployer_service_account_email`)을 확인합니다.
-2. GitHub 저장소 `Settings → Environments → production`에 아래 시크릿·변수를 등록합니다(정적 JSON 서비스 계정 키는 사용하지 않습니다).
-   - `GCP_PROJECT_ID`
-   - `GCP_WORKLOAD_IDENTITY_PROVIDER`
-   - `GCP_DEPLOYER_SERVICE_ACCOUNT`
-   - `DEPLOY_SERVICE_URL` (배포 직후 `acceptance_check.py` 자동 검수 대상 URL)
-3. `.github/workflows/deploy.yml`을 수동 실행(`workflow_dispatch`)하거나 `main` 브랜치 배포 승인으로 실행합니다.
+1. `terraform apply` 출력값(`workload_identity_provider`, `runtime_service_account_email`)을 확인합니다.
+2. GitHub 저장소 `Settings → Secrets and variables → Actions → Variables`에 아래 저장소 변수(`vars.*`)를 등록합니다(정적 JSON 서비스 계정 키는 사용하지 않습니다).
+   - 필수 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`
+   - 선택 변수(기본값 존재): `GCP_REGION` (`asia-northeast3`), `GCP_AR_REPO` (`media-orchestrator`), `GCP_CLOUD_RUN_SERVICE` (`media-orchestrator-gateway`)
+3. `main` 브랜치 푸시 또는 `.github/workflows/deploy.yml` 수동 실행(`workflow_dispatch`) 시 CI 게이트 통과 후 자동 배포되며, 배포 직후 `gcloud run services describe`로 조회한 서비스 URL과 `Secret Manager`(`media-orchestrator-client-api-key`)로 `deploy/onprem/acceptance_check.py` 자동 검수가 실행됩니다.

@@ -109,10 +109,10 @@ flowchart TD
 
 | 워크플로우 파일 | 실행 도구 | 감지하는 위험 |
 | :--- | :--- | :--- |
-| `.github/workflows/ci.yml` | `Ruff` + `source-header` + `actionlint` + `L1~L4` + `L8(mut-audit)` + `L9(pytest-cov)` + `L5~L6(docker-compose)` + `k6` | 기능 회귀, 아키텍처 침범, 계약 깨짐, 부실한 테스트, 커버리지 저하, 성능 지연 |
+| `.github/workflows/ci.yml` | `Ruff` + `L1~L4` + `Terraform validate/test` + 프론트엔드(`Vitest`·빌드) + `L9(pytest-cov ≥ 80%)` + `L5~L6(docker-compose)` (`source-header`·`L8 mut-audit`·`k6`는 로컬 `Makefile` 게이트로 실행) | 기능 회귀, 아키텍처 침범, 계약 깨짐, 인프라 구문 오류, 커버리지 저하 |
 | `.github/workflows/security.yml` | `gitleaks`, `Ruff S (Bandit)`, `Trivy` (컨테이너·파일시스템·설정 SARIF), `Checkov` (Terraform·Docker IaC) | 비밀 키 커밋, 안전하지 않은 파이썬 코드 위협(주입·경로 탈출·안전하지 않은 역직렬화), 컨테이너 CVE, 클라우드 보안 오설정 |
 | `.github/workflows/sonar.yml` | `SonarQube Community` 서비스 컨테이너 + `coverage.xml` | 코드 스멜, 순환 복잡도, 중복 코드, 분기 커버리지 품질 게이트 |
-| `.github/workflows/cost.yml` | `Infracost` (`deploy/gcp`, 월 $30 상한 가드) | 클라우드 인프라 변경으로 인한 예상치 못한 과금 급증 |
+| `.github/workflows/cost.yml` | `Infracost` (`deploy/gcp`, 월 `$10 USD` 상한 가드) | 클라우드 인프라 변경으로 인한 예상치 못한 과금 급증 |
 | `.github/workflows/deploy.yml` | `Google Cloud Platform Workload Identity Federation (OIDC)` + `Trivy CVE exit-code=1` + `CycloneDX SBOM` + `SLSA v1.0 Build Provenance` + `acceptance_check.py` | 취약 이미지 배포 원천 차단, 공급망 출처 증명 및 배포 직후 자동 검수 |
 
 ---
@@ -125,7 +125,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **1. 정적 분석 · 시프트-레프트 보안** | `ISO/IEC/IEEE 29119-4` (Static), `OWASP ASVS v5.0`, `NIST SSDF PW.7` | `Ruff` (`S` Bandit 규칙 + 순환 복잡도 ≤ 10), `source-header --strict`, `gitleaks`, `actionlint`, `Checkov`, `Trivy config` | 코드 오류·비밀 유출 0건, 정적 취약점 0건 |
 | **2. 컴포넌트 · 아키텍처 · 계약 검증 (`L1~L4`)** | `ISO/IEC/IEEE 29119-2/4` (경계값·상태전이·동등분할), `ISTQB` Test Pyramid | `pytest -m "unit or arch or slice or contract"` (`Hypothesis` 속성 테스트 + Python `ArchUnit` + `FastAPI`/`gRPC` 슬라이스 + `OpenAPI`/`Proto3`/`DLX` 계약) | 전 계층 100% 통과, 아키텍처 위반·순환 의존 0건 |
-| **3. 단언 강도 · 분기 커버리지 (`L8~L9`)** | `ISO/IEC/IEEE 29119-4` (Decision/Branch Coverage), Fault Injection | `mut-audit.py` AST 변이 테스트(`preflight.py`, `portable_markdown.py`), `pytest-cov --cov-branch --cov-fail-under=80`, `SonarQube` | 변이 점수 ≥ 75%, 줄·분기 커버리지 ≥ 80% |
+| **3. 단언 강도 · 분기 커버리지 (`L8~L9`)** | `ISO/IEC/IEEE 29119-4` (Decision/Branch Coverage), Fault Injection | `mut-audit.py` AST 변이 테스트(`preflight.py`, `make test-mutation`), `pytest-cov --cov-branch --cov-fail-under=80`, `SonarQube` | 변이 점수 ≥ 75%, 줄·분기 커버리지 ≥ 80% |
 | **4. 시스템 통합 · 종단간 · 용량 (`L5~L7`)** | `ISO/IEC/IEEE 29119-2` (Integration · System), `ISO/IEC 25010` (성능 효율성·신뢰성) | 실제 `PostgreSQL 17`·`RabbitMQ 4`·`Redis 7`·`MinIO` 통합(`L5`), 블랙박스 E2E(`L6`), `k6` 부하 벤치마크(`L7`) | E2E 100% 통과, `k6` 성공률 ≥ 98% · HTTP `p95` < 2s · 완료 `p95` < 15s |
 | **5. 빌드 공급망 · 아티팩트 무결성** | `SLSA v1.0`, `NIST SP 800-218 (PS.2/PS.3)`, `OWASP CycloneDX` | `Dockerfile` 비루트(`10001`), `trivy image --exit-code 1` (0 HIGH/CRITICAL CVE), `CycloneDX SBOM` (`make sbom`), `actions/attest-build-provenance@v2` | 고정 가능 HIGH/CRITICAL CVE 0건, SBOM 및 SLSA 출처 증명 생성 |
 | **6. 배포 직후 인수 · 시프트-라이트 관측** | `ISO/IEC/IEEE 29119-2` (Acceptance), `Continuous Delivery` Smoke/Synthetic, `OWASP ASVS V16` | `deploy/onprem/acceptance_check.py` (헬스 + 정상 `.pmd.md` + 악성 차단 + 메트릭), `Prometheus` 7대 이상·보안 알림 + `Alertmanager` | `acceptance_check.py` `passed: true` (`exit 0`), 7대 알림 규칙 `health=ok` |

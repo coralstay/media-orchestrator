@@ -10,7 +10,7 @@ updated_date: '2026-12-14'
 
 # 관계형 데이터베이스 제3정규형(`Third Normal Form`, `3NF`) 설계 명세서
 
-이 문서는 `media-orchestrator`의 PostgreSQL 스키마(`platform/src/media_platform/db/models.py`, `platform/alembic/versions/0001_initial_document_schema.py`)가 **제1정규형(`1NF`) → 제2정규형(`2NF`) → 제3정규형(`3NF`)**을 엄격히 충족하고, 의도적으로 **3NF까지만** 정규화한 설계 근거를 기록합니다.
+이 문서는 `media-orchestrator`의 PostgreSQL 스키마(`platform/src/media_platform/db/models.py`, `platform/alembic/versions/0001_initial_document_schema.py`, `0002_production_audit_and_locks.py`)가 **제1정규형(`1NF`) → 제2정규형(`2NF`) → 제3정규형(`3NF`)**을 엄격히 충족하고, 의도적으로 **3NF까지만** 정규화한 설계 근거를 기록합니다.
 
 ---
 
@@ -20,10 +20,10 @@ updated_date: '2026-12-14'
    - 비정규 JSON 컬럼(`options_json`, `failed_rules_json`)이나 수평 반복 컬럼(`artifact_pmd_key`, `artifact_json_key`, `artifact_chunks_key`, `artifact_report_key`)은 `1NF`를 위반해 SQL 집계·인덱싱·새 포맷 추가를 막습니다.
    - `job_id → source_sha256 → (size_bytes, storage_key)` 및 `job_id/attempt_id/bundle_id → error_code → error_category` 같은 이행적 함수 종속성(`3NF` 위반)을 방치하면, 동일 오류 코드의 분류가 테이블마다 달라지거나 원본 메타데이터가 중복·불일치합니다.
 2. **어떻게 동작하는가 (`How`)**
-   - 모든 컬럼을 원자값으로 분해(`1NF`), 복합 기본키의 부분 함수 종속 제거(`2NF`), 비키 속성 간 이행적 종속성 제거(`3NF`)를 적용해 9개 정규화 테이블로 구성합니다.
-   - `document_jobs.etag_version` 낙관적 버전 컬럼을 두어 `RFC 9110 If-Match` 업데이트 손실 방지와 `SELECT FOR UPDATE` 행 잠금을 결합합니다.
+   - 모든 컬럼을 원자값으로 분해(`1NF`), 복합 기본키의 부분 함수 종속 제거(`2NF`), 비키 속성 간 이행적 종속성 제거(`3NF`)를 적용해 도메인 9개 테이블(`0001`) + 운영 감사·분산 잠금 2개 테이블(`0002`: `admin_audit_logs`, `distributed_locks`), 총 **11개 정규화 테이블**로 구성합니다.
+   - `document_jobs.etag_version` 낙관적 버전 컬럼을 두어 `RFC 9110 If-Match` 업데이트 손실 방지와 `SELECT FOR UPDATE` 행 잠금을 결합하고, `ix_document_jobs_state_updated` 복합 인덱스로 유지보수 조회 풀스캔을 차단합니다.
 3. **무엇으로 확인하는가 (`Verify`)**
-   - `platform/alembic/versions/0001_initial_document_schema.py` PostgreSQL 실제 마이그레이션(`upgrade head`), `L3` 슬라이스 테스트, `L5` PostgreSQL 통합 테스트에서 외래키·유니크 제약·낙관적 잠금을 검증합니다.
+   - `platform/alembic/versions/0001_initial_document_schema.py` 및 `0002_production_audit_and_locks.py` PostgreSQL 실제 마이그레이션(`upgrade head`), `L3` 슬라이스 테스트, `tests/unit/test_production_defenses.py`, `L5` PostgreSQL 통합 테스트에서 외래키·유니크 제약·낙관적 잠금·감사 로그·분산 잠금을 검증합니다.
 4. **적용 경계 및 한계 (`Limit`)**
    - **3NF에서 의도적으로 멈춥니다.** 다치 종속 분해(`4NF`), 조인 종속 분해(`5NF`), 시간 축 분해(`6NF`)까지 들어가면 단순 상태 조회 1건에도 조인 비용과 복잡도가 과도하게 급증합니다.
 
@@ -88,6 +88,21 @@ erDiagram
   document_page_rule_failures {
     int page_id PK
     string rule_code PK
+  }
+  admin_audit_logs {
+    int id PK
+    string actor_principal
+    string action
+    string target_type
+    string target_id
+    string trace_id
+    datetime created_at
+  }
+  distributed_locks {
+    string name PK
+    datetime lock_until
+    datetime locked_at
+    string locked_by
   }
 ```
 

@@ -56,7 +56,7 @@ updated_date: '2026-12-14'
 2. **어떻게 동작하는가 (`How`)**
    - `RabbitMQ`는 `document.direct` → `document.ingest` · `document.vlm` (영속 메시지, `acks_late=True`, `prefetch_multiplier=1`)와 실패 격리용 `document.dlx` → `document.dlq`를 담당합니다.
    - `Redis`는 `Celery` 결과 백엔드와 `RedisConcurrencyLimiter`(분산 세마포어, `TTL` 기반 데드락 방지)를 담당합니다.
-   - 영속 상태의 단일 정본(`Single Source of Truth`)은 `PostgreSQL` (`document_jobs`, `document_job_attempts`, `document_artifacts`, `failure_repro_bundles`)에 기록합니다.
+   - 영속 상태의 단일 정본(`Single Source of Truth`)은 `PostgreSQL` (`source_documents`, `error_catalog`, `document_jobs`, `document_job_requested_formats`, `document_artifacts`, `document_pages`, `document_page_rule_failures`, `job_attempts`, `failure_repro_bundles`, `admin_audit_logs`, `distributed_locks`)에 기록합니다.
 3. **무엇으로 확인하는가 (`Verify`)**
    - `tests/integration/test_postgres_minio_integration.py`에서 실제 `PostgreSQL`·`Redis`·`MinIO` 연동, `tests/e2e/test_full_stack_e2e.py`에서 `RabbitMQ` → `Celery` 종단간 흐름을 검증합니다.
 4. **어디까지이고 대가·한계는 무엇인가 (`Limit`)**
@@ -115,8 +115,8 @@ updated_date: '2026-12-14'
    - 개인 학습·검증이나 저예산 데모 환경에서 `Cloud SQL` + `Memorystore Redis` + `Cloud Run` 풀 관리형 구성을 켜면 월 고정비가 $100 이상 발생하지만, 실제 고객사·프로덕션 확장에는 관리형 구성이 필요합니다.
    - 또한 정적 서비스 계정 `JSON` 키를 GitHub Secrets에 저장하면 키 유출 위험이 큽니다.
 2. **어떻게 동작하는가 (`How`)**
-   - `deploy/gcp/main.tf`가 `var.deploy_mode`로 `vm_compose`(월 $30 미만 단일 `Compute Engine` VM 위 `docker-compose`)와 `managed`(`Cloud Run` + `Cloud SQL PostgreSQL` + `Memorystore Redis` + `Google Cloud Storage`)를 모두 지원합니다.
-   - `.github/workflows/deploy.yml`은 `Workload Identity Federation (OIDC)`으로 단기 토큰만 발급받아 배포하며, `.github/workflows/cost.yml`이 `Infracost`로 월 $30 초과를 사전 경고합니다.
+   - `deploy/gcp/main.tf`가 `var.deploy_mode`로 `managed`(기본값: `Artifact Registry` + `Google Cloud Storage` + `Cloud Run v2` `min=0/max=1` 스케일-투-제로 + `Secret Manager` + `Cloud Billing Budget 14,000 KRW`, 산출물은 `GCS`에 영구 저장하고 작업 메타데이터는 추가 DB 고정비를 피하기 위해 임시 `/tmp/media_orch.db` SQLite + 인라인 하위 프로세스 사용)와 `vm_compose`(단일 `Compute Engine` `e2-medium` VM 위 `docker-compose` 전체 `PostgreSQL`·`RabbitMQ`·`Redis`·`Celery`·`MinIO` 스택) 두 모드를 지원합니다.
+   - `.github/workflows/deploy.yml`은 `Workload Identity Federation (OIDC)`으로 단기 토큰만 발급받아 배포하며, `.github/workflows/cost.yml`이 `Infracost`로 월 `$10 USD` 초과를 자동 차단합니다.
 3. **무엇으로 확인하는가 (`Verify`)**
    - `make gcp-validate` (`terraform fmt -check`, `terraform validate`), `Checkov`, `Trivy config`, `actionlint`로 코드 수준 무결성을 상시 검증합니다.
 4. **어디까지이고 대가·한계는 무엇인가 (`Limit`)**

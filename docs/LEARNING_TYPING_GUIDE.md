@@ -49,7 +49,7 @@ updated_date: '2026-12-14'
 | :---: | :--- | :--- | :--- |
 | 11 | `platform/src/media_platform/settings.py` | 12-Factor 환경 변수, Zero Trust 역할별 키 분리, 속도 제한 설정 | `.venv/bin/pytest -q gateway-fastapi/tests` |
 | 12 | `platform/src/media_platform/storage.py` | `StoragePort` 추상 포트, `CWE-22` 경로 탈출 차단, Local/MinIO/GCS 어댑터 | `.venv/bin/pytest -q gateway-fastapi/tests` |
-| 13 | `platform/src/media_platform/db/models.py` | 제3정규형(`3NF`) 9개 테이블 스키마 및 `etag_version` 낙관적 잠금 | `.venv/bin/pytest -q tests/concurrency` |
+| 13 | `platform/src/media_platform/db/models.py` | 제3정규형(`3NF`) 11개 테이블 스키마(`0001` 9개 + `0002` 감사·잠금 2개) 및 `etag_version` 낙관적 잠금 | `.venv/bin/pytest -q tests/concurrency` |
 | 14 | `platform/src/media_platform/db/repository.py` | `SAVEPOINT` 원자 업서트, 멱등 생성, `SELECT FOR UPDATE` 단일 트랜잭션 선점 | `.venv/bin/pytest -q tests/concurrency` |
 | 15 | `platform/src/media_platform/observability.py` | `structlog` 구조화 JSON 로그, `OpenTelemetry` 스팬, `Prometheus` 메트릭 | `.venv/bin/pytest -q gateway-fastapi/tests` |
 
