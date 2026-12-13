@@ -78,3 +78,20 @@ variable "monthly_budget_units" {
   type        = string
   default     = "14000"
 }
+
+variable "enable_zero_trust_auth" {
+  description = "Cloud Run 게이트웨이에 Secret Manager 기반 Zero Trust API 키 인증(MEDIA_ORCH_AUTH_MODE=required) 강제 여부"
+  type        = bool
+  default     = true
+}
+
+variable "rate_limit_requests_per_minute" {
+  description = "클라이언트 키/IP당 분당 요청 속도 제한 상한(0이면 비활성, 운영 기본 60)"
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.rate_limit_requests_per_minute >= 0 && var.rate_limit_requests_per_minute <= 10000
+    error_message = "rate_limit_requests_per_minute는 0~10000 사이여야 합니다."
+  }
+}

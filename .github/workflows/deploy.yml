@@ -102,4 +102,7 @@ jobs:
             --platform=managed \
             --quiet
           SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
-          python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"
+          CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
+          echo "::add-mask::${CLIENT_KEY}"
+          MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
+            python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"

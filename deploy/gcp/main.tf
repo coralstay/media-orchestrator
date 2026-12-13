@@ -80,6 +80,41 @@ resource "google_service_account_iam_member" "deployer_self_act_as" {
   member             = "serviceAccount:${google_service_account.runtime.email}"
 }
 
+# Zero Trust API 키 보관용 Secret Manager 컨테이너(평문 값은 Terraform 상태에 저장하지 않고 버전만 외부 주입)
+resource "google_secret_manager_secret" "client_api_key" {
+  count     = var.enable_zero_trust_auth ? 1 : 0
+  secret_id = "${local.service_prefix}-client-api-key"
+  labels    = local.common_labels
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret" "admin_api_key" {
+  count     = var.enable_zero_trust_auth ? 1 : 0
+  secret_id = "${local.service_prefix}-admin-api-key"
+  labels    = local.common_labels
+
+  replication {
+    auto {}
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "runtime_client_key" {
+  count     = var.enable_zero_trust_auth ? 1 : 0
+  secret_id = google_secret_manager_secret.client_api_key[0].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "runtime_admin_key" {
+  count     = var.enable_zero_trust_auth ? 1 : 0
+  secret_id = google_secret_manager_secret.admin_api_key[0].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.runtime.email}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "${local.service_prefix}-gh-pool"
   display_name              = "GitHub Actions OIDC Pool"
@@ -241,6 +276,38 @@ resource "google_cloud_run_v2_service" "gateway" {
         name  = "MEDIA_ORCH_HTTP3_ALT_SVC"
         value = "h3=\":443\"; ma=86400"
       }
+      env {
+        name  = "MEDIA_ORCH_AUTH_MODE"
+        value = var.enable_zero_trust_auth ? "required" : "optional"
+      }
+      env {
+        name  = "MEDIA_ORCH_RATE_LIMIT_REQUESTS_PER_MINUTE"
+        value = tostring(var.rate_limit_requests_per_minute)
+      }
+      dynamic "env" {
+        for_each = var.enable_zero_trust_auth ? [1] : []
+        content {
+          name = "MEDIA_ORCH_CLIENT_API_KEYS"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.client_api_key[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+      dynamic "env" {
+        for_each = var.enable_zero_trust_auth ? [1] : []
+        content {
+          name = "MEDIA_ORCH_ADMIN_API_KEYS"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.admin_api_key[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
       liveness_probe {
         http_get {
           path = "/healthz"
@@ -248,6 +315,16 @@ resource "google_cloud_run_v2_service" "gateway" {
       }
     }
   }
+
+  # GitHub Actions CI/CD가 배포한 최신 불변 이미지 태그와 gcloud 서비스 메타 scaling 필드가 terraform apply 시 덮어쓰이지 않도록 보호한다.
+  lifecycle {
+    ignore_changes = [template[0].containers[0].image, scaling]
+  }
+
+  depends_on = [
+    google_secret_manager_secret_iam_member.runtime_client_key,
+    google_secret_manager_secret_iam_member.runtime_admin_key,
+  ]
 }
 
 resource "google_cloud_run_v2_service_iam_member" "public_invoker" {

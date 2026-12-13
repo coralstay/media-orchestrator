@@ -29,8 +29,10 @@ from gateway_fastapi.dispatcher import (
 )
 from gateway_fastapi.http_standards import (
     ProblemDetailError,
+    SlidingWindowRateLimiter,
     build_problem_response,
     format_link_header,
+    resolve_rate_limit_identity,
 )
 from gateway_fastapi.routes.documents import GatewayContainer
 from gateway_fastapi.routes.documents import router as documents_router
@@ -101,6 +103,18 @@ def _register_rfc9457_exception_handlers(app: FastAPI) -> None:
         )
 
 
+def _apply_common_headers(response: Response, *, trace_id: str, http3_alt_svc: str) -> None:
+    response.headers["X-Trace-Id"] = trace_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    # RFC 9111: 라우트가 지정한 리소스 캐시 정책(예: 불변 산출물 max-age=31536000)을 덮어쓰지 않는다.
+    response.headers.setdefault("Cache-Control", "no-store")
+    response.headers.setdefault("Vary", "Accept, Authorization, X-API-Key")
+    if http3_alt_svc:
+        response.headers["Alt-Svc"] = http3_alt_svc
+
+
 def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
     """의존성 컨테이너를 주입받아 HTTP/REST 표준 준수 게이트웨이 FastAPI 애플리케이션을 생성한다."""
     active_container = container or create_default_container()
@@ -118,6 +132,11 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
         ),
     )
     app.state.container = active_container
+    rate_limiter = (
+        SlidingWindowRateLimiter(max_requests=active_container.settings.rate_limit_requests_per_minute)
+        if active_container.settings.rate_limit_requests_per_minute > 0
+        else None
+    )
     _register_rfc9457_exception_handlers(app)
 
     @app.middleware("http")
@@ -129,16 +148,32 @@ def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
         request.state.trace_id = trace_id
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(trace_id=trace_id, path=request.url.path, method=request.method)
+
+        rate_headers: dict[str, str] = {}
+        if rate_limiter is not None and request.url.path.startswith("/v1/documents"):
+            allowed, remaining, retry_after = rate_limiter.check(resolve_rate_limit_identity(request))
+            rate_headers = {
+                "X-RateLimit-Limit": str(rate_limiter.max_requests),
+                "X-RateLimit-Remaining": str(remaining),
+            }
+            if not allowed:
+                rate_headers["Retry-After"] = str(retry_after)
+                response = build_problem_response(
+                    request=request,
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    title="Too Many Requests",
+                    error_code="RATE_LIMIT_EXCEEDED",
+                    detail="분당 요청 속도 제한을 초과했습니다. Retry-After 이후 다시 시도하세요.",
+                    trace_id=trace_id,
+                    headers=rate_headers,
+                )
+                _apply_common_headers(response, trace_id=trace_id, http3_alt_svc=active_container.settings.http3_alt_svc)
+                return response
+
         response = await call_next(request)
-        response.headers["X-Trace-Id"] = trace_id
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        # RFC 9111: 라우트가 지정한 리소스 캐시 정책(예: 불변 산출물 max-age=31536000)을 덮어쓰지 않는다.
-        response.headers.setdefault("Cache-Control", "no-store")
-        response.headers.setdefault("Vary", "Accept, Authorization, X-API-Key")
-        if active_container.settings.http3_alt_svc:
-            response.headers["Alt-Svc"] = active_container.settings.http3_alt_svc
+        for header_name, header_value in rate_headers.items():
+            response.headers[header_name] = header_value
+        _apply_common_headers(response, trace_id=trace_id, http3_alt_svc=active_container.settings.http3_alt_svc)
         return response
 
     @app.get("/v1", tags=["discovery"], summary="API v1 하이퍼미디어 진입점(HATEOAS 루트)")

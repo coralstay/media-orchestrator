@@ -27,3 +27,13 @@ output "monthly_budget_name" {
   description = "연결된 Google Cloud Billing Budget 리소스 이름"
   value       = length(google_billing_budget.monthly_cap) > 0 ? google_billing_budget.monthly_cap[0].name : null
 }
+
+output "client_api_key_secret_id" {
+  description = "외부 클라이언트 API 키 Secret Manager 리소스 ID(값 자체는 노출하지 않음)"
+  value       = length(google_secret_manager_secret.client_api_key) > 0 ? google_secret_manager_secret.client_api_key[0].secret_id : null
+}
+
+output "admin_api_key_secret_id" {
+  description = "운영 관리자 API 키 Secret Manager 리소스 ID(값 자체는 노출하지 않음)"
+  value       = length(google_secret_manager_secret.admin_api_key) > 0 ? google_secret_manager_secret.admin_api_key[0].secret_id : null
+}

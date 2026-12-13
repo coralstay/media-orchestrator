@@ -100,6 +100,28 @@ make down
 .venv/bin/doc-repro replay repro_bundle.tar.gz
 ```
 
+### 3.4 Google Cloud Platform 서버리스 운영 배포 (Cloud Run v2 + 10달러 비용 게이트)
+
+- **라이브 서비스 주소**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app` (`asia-northeast3`, 전용 프로젝트 `media-orchestrator-coralstay`)
+- **프로토콜 및 보안**: 앞단 Google Frontend `HTTP/2` · `HTTP/3(Alt-Svc)`, Secret Manager 기반 Zero Trust 역할 분리 인증(`MEDIA_ORCH_AUTH_MODE=required`, `client` vs `admin` API 키), 분당 60회 슬라이딩 윈도우 요청 속도 제한(`429 Too Many Requests` · RFC 9457)
+- **3계층 월 10달러 비용 게이트**:
+  1. Cloud Run 물리 상한(`min_instance_count=0`, `max_instance_count=1`, `cpu=1`, `memory=1Gi`, `cpu_idle=true`) — 유휴 시 컴퓨팅 비용 0원
+  2. Google Cloud Billing Budget `14,000 KRW`(약 10달러, 50/80/100% 실지출 · 100% 예측 경보)
+  3. Pull Request `Infracost` 월간 상한 `$10 USD`
+- **인프라 및 공급망**: 원격 버전 관리 Terraform 상태(`gs://media-orchestrator-coralstay-tfstate`), GitHub Actions OpenID Connect 무키 인증, `Trivy 0-CVE` 게이트, `CycloneDX` 소프트웨어 자재 명세서, `SLSA v1.0` 빌드 출처 증명, `Dependabot` 주간 패치
+
+```bash
+# 공개 상태 점검 (익명 허용)
+curl -fsS https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/v1/health
+curl -fsS https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/readyz
+
+# Zero Trust 인증 포함 라이브 검수(익명 401 차단 + 정상 PDF->.pmd.md + 악성 PDF 차단 + 실패 번들)
+CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project=media-orchestrator-coralstay)"
+MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
+  python3 deploy/onprem/acceptance_check.py \
+  --url https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app
+```
+
 ---
 
 ## 4. 학습 및 운영 문서 지도

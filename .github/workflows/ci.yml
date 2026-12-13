@@ -32,11 +32,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.14"
+          enable-cache: true
 
-      - name: Install dependencies (Python 3.14)
-        run: |
-          uv venv --clear --python 3.14 .venv
-          uv pip install --python .venv/bin/python -e ".[backend,dev]"
+      - name: Install locked dependencies (Python 3.14 + uv.lock)
+        run: uv sync --frozen --extra backend --extra dev
 
       - name: Lint (Ruff + Bandit S rules)
         run: .venv/bin/ruff check contracts document-core platform gateway-fastapi worker-document tests deploy
@@ -64,11 +63,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.14"
+          enable-cache: true
 
-      - name: Install dependencies
-        run: |
-          uv venv --clear --python 3.14 .venv
-          uv pip install --python .venv/bin/python -e ".[backend,dev]"
+      - name: Install locked dependencies
+        run: uv sync --frozen --extra backend --extra dev
 
       - name: L9 Line & Branch Coverage Floor (>=80%)
         run: |
@@ -92,11 +90,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.14"
+          enable-cache: true
 
-      - name: Install test client dependencies
-        run: |
-          uv venv --clear --python 3.14 .venv
-          uv pip install --python .venv/bin/python -e ".[backend,dev]"
+      - name: Install locked test client dependencies
+        run: uv sync --frozen --extra backend --extra dev
 
       - name: Start full stack (PostgreSQL · RabbitMQ · Redis · MinIO · Gateway · Worker · Prometheus)
         run: docker compose up -d --build

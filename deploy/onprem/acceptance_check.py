@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -40,17 +42,34 @@ def _assert_http_url(url: str) -> None:
         raise ValueError(f"허용되지 않는 URL 스킴: {url}")
 
 
-def _get_text(url: str) -> str:
+def _get_text(url: str, *, headers: dict[str, str] | None = None) -> str:
     _assert_http_url(url)
-    with urllib.request.urlopen(url, timeout=10) as resp:  # noqa: S310
+    req = urllib.request.Request(url, headers=headers or {}, method="GET")  # noqa: S310
+    with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
         return str(resp.read().decode("utf-8"))
 
 
-def _get_json(url: str) -> dict[str, Any]:
-    return dict(json.loads(_get_text(url)))
+def _get_json(url: str, *, headers: dict[str, str] | None = None) -> dict[str, Any]:
+    return dict(json.loads(_get_text(url, headers=headers)))
 
 
-def _post_multipart_pdf(url: str, filename: str, data: bytes) -> dict[str, Any]:
+def _probe_anonymous_401(url: str) -> bool:
+    _assert_http_url(url)
+    req = urllib.request.Request(url, method="GET")  # noqa: S310
+    try:
+        with urllib.request.urlopen(req, timeout=10):  # noqa: S310
+            return False
+    except urllib.error.HTTPError as exc:
+        return exc.code == 401
+
+
+def _post_multipart_pdf(
+    url: str,
+    filename: str,
+    data: bytes,
+    *,
+    headers: dict[str, str] | None = None,
+) -> dict[str, Any]:
     _assert_http_url(url)
     boundary = "----MediaOrchAcceptanceBoundary"
     body = (
@@ -58,44 +77,68 @@ def _post_multipart_pdf(url: str, filename: str, data: bytes) -> dict[str, Any]:
         f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
         f"Content-Type: application/pdf\r\n\r\n"
     ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    req_headers = {"Content-Type": f"multipart/form-data; boundary={boundary}", **(headers or {})}
     req = urllib.request.Request(  # noqa: S310
         url,
         data=body,
         method="POST",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers=req_headers,
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310
         return dict(json.loads(resp.read().decode("utf-8")))
 
 
-def _wait_terminal(base_url: str, job_id: str, timeout_sec: float = 60.0) -> dict[str, Any]:
+def _wait_terminal(
+    base_url: str,
+    job_id: str,
+    *,
+    headers: dict[str, str] | None = None,
+    timeout_sec: float = 60.0,
+) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
-        job = _get_json(f"{base_url}/v1/documents/jobs/{job_id}")
+        job = _get_json(f"{base_url}/v1/documents/jobs/{job_id}", headers=headers)
         if job.get("state") in {"succeeded", "rejected", "dead_letter"}:
             return job
         time.sleep(0.5)
     raise TimeoutError(f"작업 {job_id} 타임아웃")
 
 
-def run_acceptance(base_url: str) -> dict[str, Any]:
-    """배포된 서비스에 대해 헬스·정상 처리·보안 차단 검수를 수행한다."""
+def run_acceptance(base_url: str, *, api_key: str = "") -> dict[str, Any]:
+    """배포된 서비스에 대해 헬스·인증 차단·정상 처리·보안 차단 검수를 수행한다."""
     base = base_url.rstrip("/")
+    auth_headers = {"X-API-Key": api_key} if api_key else {}
     health = _get_json(f"{base}/v1/health")
     ready = _get_json(f"{base}/readyz")
+    anonymous_blocked = _probe_anonymous_401(f"{base}/v1/documents/jobs") if api_key else None
 
-    ok_submit = _post_multipart_pdf(f"{base}/v1/documents/jobs", "accept_ok.pdf", SAMPLE_PDF)
-    ok_final = _wait_terminal(base, str(ok_submit["job_id"]))
-    pmd_text = _get_text(f"{base}/v1/documents/jobs/{ok_submit['job_id']}/artifacts/portable_markdown")
+    ok_submit = _post_multipart_pdf(
+        f"{base}/v1/documents/jobs",
+        "accept_ok.pdf",
+        SAMPLE_PDF,
+        headers=auth_headers,
+    )
+    ok_final = _wait_terminal(base, str(ok_submit["job_id"]), headers=auth_headers)
+    pmd_text = _get_text(
+        f"{base}/v1/documents/jobs/{ok_submit['job_id']}/artifacts/portable_markdown",
+        headers=auth_headers,
+    )
     metrics_text = _get_text(f"{base}/metrics")
 
     bad_pdf = b"%PDF-1.7\n<< /S /Java#53cript >>\n%%EOF\n"
-    bad_submit = _post_multipart_pdf(f"{base}/v1/documents/jobs", "accept_bad.pdf", bad_pdf)
-    bad_final = _wait_terminal(base, str(bad_submit["job_id"]))
+    bad_submit = _post_multipart_pdf(
+        f"{base}/v1/documents/jobs",
+        "accept_bad.pdf",
+        bad_pdf,
+        headers=auth_headers,
+    )
+    bad_final = _wait_terminal(base, str(bad_submit["job_id"]), headers=auth_headers)
 
+    auth_ok = anonymous_blocked is True if api_key else True
     passed = (
         health.get("status") == "ok"
         and ready.get("ready") is True
+        and auth_ok
         and ok_final.get("state") == "succeeded"
         and pmd_text.startswith("---\n")
         and 'pmd_version: "pmd.v1"' in pmd_text
@@ -107,6 +150,7 @@ def run_acceptance(base_url: str) -> dict[str, Any]:
         "passed": passed,
         "health": health,
         "ready": ready,
+        "zero_trust_anonymous_401_verified": anonymous_blocked,
         "happy_path_job": {
             "job_id": ok_final.get("job_id"),
             "state": ok_final.get("state"),
@@ -125,11 +169,16 @@ def run_acceptance(base_url: str) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="배포 후 현장 검수 도구")
     parser.add_argument("--url", default="http://127.0.0.1:8000", help="게이트웨이 기본 URL")
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("MEDIA_ORCH_ACCEPTANCE_API_KEY", ""),
+        help="제로 트러스트 인증 검수용 X-API-Key (미지정 시 환경 변수 MEDIA_ORCH_ACCEPTANCE_API_KEY 참조)",
+    )
     args = parser.parse_args(argv)
     if not args.url.startswith(("http://", "https://")):
         print("URL은 http:// 또는 https://로 시작해야 합니다.", file=sys.stderr)
         return 2
-    report = run_acceptance(args.url)
+    report = run_acceptance(args.url, api_key=args.api_key)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["passed"] else 1
 

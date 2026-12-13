@@ -330,3 +330,41 @@ def test_public_v1_health_inline_dispatcher_and_gcs_least_privilege_healthcheck(
     bad_gcs._client = _FakeGcsClient(should_fail=True)
     bad_gcs._bucket = "demo-bucket"
     assert bad_gcs.healthcheck() is False
+
+
+@pytest.mark.slice
+def test_sliding_window_rate_limit_enforces_429_and_exempts_health(tmp_path: Path) -> None:
+    settings = PlatformSettings(
+        environment="test",
+        database_url=f"sqlite:///{tmp_path / 'rate.db'}",
+        local_storage_dir=tmp_path / "rate_storage",
+        rate_limit_requests_per_minute=2,
+    )
+    repo = DocumentJobRepository(create_session_factory(create_db_engine(settings.database_url)))
+    repo.ensure_schema()
+    container = GatewayContainer(
+        settings=settings,
+        repo=repo,
+        storage=LocalFilesystemStorage(settings.local_storage_dir),
+        dispatcher=InMemoryTaskDispatcher(),
+    )
+    client = TestClient(create_app(container))
+
+    r1 = client.get("/v1/documents/jobs", headers={"X-Forwarded-For": "203.0.113.10"})
+    assert r1.status_code == 200
+    assert r1.headers["x-ratelimit-limit"] == "2"
+    assert r1.headers["x-ratelimit-remaining"] == "1"
+
+    r2 = client.get("/v1/documents/jobs", headers={"X-Forwarded-For": "203.0.113.10"})
+    assert r2.status_code == 200
+    assert r2.headers["x-ratelimit-remaining"] == "0"
+
+    r3 = client.get("/v1/documents/jobs", headers={"X-Forwarded-For": "203.0.113.10"})
+    assert r3.status_code == 429
+    assert r3.headers["content-type"].startswith(PROBLEM_JSON_MEDIA_TYPE)
+    assert int(r3.headers["retry-after"]) >= 1
+    assert r3.json()["error_code"] == "RATE_LIMIT_EXCEEDED"
+
+    # 다른 IP는 독립 버킷, /v1/health는 속도 제한 면제
+    assert client.get("/v1/documents/jobs", headers={"X-Forwarded-For": "203.0.113.11"}).status_code == 200
+    assert client.get("/v1/health", headers={"X-Forwarded-For": "203.0.113.10"}).status_code == 200

@@ -17,7 +17,12 @@
 """IETF HTTP/REST 표준(RFC 9110 · RFC 9111 · RFC 9457 · RFC 8288) 및 제로 트러스트 인증 도우미."""
 from __future__ import annotations
 
+import hashlib
 import hmac
+import math
+import threading
+import time
+from collections import deque
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from email.utils import format_datetime
@@ -35,11 +40,13 @@ __all__ = [
     "HypermediaLink",
     "ProblemDetail",
     "ProblemDetailError",
+    "SlidingWindowRateLimiter",
     "build_problem_response",
     "enforce_api_auth",
     "format_http_date",
     "format_link_header",
     "matches_if_none_match",
+    "resolve_rate_limit_identity",
 ]
 
 PROBLEM_JSON_MEDIA_TYPE: Final[str] = "application/problem+json"
@@ -222,6 +229,56 @@ def enforce_api_auth(  # ---- 4
         trace_id=trace_id,
         headers={"WWW-Authenticate": 'Bearer realm="media-orchestrator", error="invalid_token"'},
     )
+
+
+def resolve_rate_limit_identity(request: Request) -> str:
+    """API 키 해시 또는 앞단 프록시 클라이언트 IP로 속도 제한 식별자를 산출한다."""
+    credential = _extract_presented_credential(request)
+    if credential:
+        return f"key:{hashlib.sha256(credential.encode('utf-8')).hexdigest()[:16]}"
+    forwarded = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    if forwarded:
+        return f"ip:{forwarded}"
+    host = request.client.host if request.client else "unknown"
+    return f"ip:{host}"
+
+
+class SlidingWindowRateLimiter:
+    """스레드 안전 60초 슬라이딩 윈도우 요청 속도 제한기(OWASP API4 과도한 자원 소비 방어)."""
+
+    def __init__(self, *, max_requests: int, window_seconds: float = 60.0, max_identities: int = 10000) -> None:
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._max_identities = max_identities
+        self._buckets: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    @property
+    def max_requests(self) -> int:
+        return self._max_requests
+
+    def check(self, identity: str, *, now: float | None = None) -> tuple[bool, int, int]:
+        """허용 여부, 남은 요청 수, 재시도 대기 초(Retry-After)를 반환한다."""
+        ts = time.monotonic() if now is None else now
+        cutoff = ts - self._window_seconds
+        with self._lock:
+            if len(self._buckets) >= self._max_identities and identity not in self._buckets:
+                self._evict_stale(cutoff)
+            bucket = self._buckets.setdefault(identity, deque())
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= self._max_requests:
+                retry_after = max(1, math.ceil(self._window_seconds - (ts - bucket[0])))
+                return False, 0, retry_after
+            bucket.append(ts)
+            return True, max(0, self._max_requests - len(bucket)), 0
+
+    def _evict_stale(self, cutoff: float) -> None:
+        stale = [key for key, q in self._buckets.items() if not q or q[-1] <= cutoff]
+        for key in stale:
+            self._buckets.pop(key, None)
+        if len(self._buckets) >= self._max_identities:
+            self._buckets.clear()
 
 
 # ======== 노트 ========

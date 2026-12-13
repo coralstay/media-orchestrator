@@ -282,3 +282,93 @@ def test_inline_job_runner_cli_executes_and_validates_args(
     done = repo.get_job(job_id)
     assert done is not None
     assert done.state == DocumentJobState.SUCCEEDED.value
+
+
+@pytest.mark.unit
+def test_celery_task_process_document_handles_success_retry_and_dlq_reject(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from celery.exceptions import Reject
+
+    from document_worker import tasks as worker_tasks
+    from document_worker.processor import ProcessorOutcome
+    from media_platform.settings import get_settings
+
+    # 1) _get_processor 지연 초기화 검증
+    monkeypatch.setattr(worker_tasks, "_PROCESSOR", None)
+    monkeypatch.setenv("MEDIA_ORCH_ENVIRONMENT", "test")
+    monkeypatch.setenv("MEDIA_ORCH_DATABASE_URL", f"sqlite:///{tmp_path / 'tasks.db'}")
+    monkeypatch.setenv("MEDIA_ORCH_STORAGE_BACKEND", "local")
+    monkeypatch.setenv("MEDIA_ORCH_LOCAL_STORAGE_DIR", str(tmp_path / "tasks_storage"))
+    get_settings.cache_clear()
+    try:
+        proc1 = worker_tasks._get_processor()
+        proc2 = worker_tasks._get_processor()
+        assert proc1 is proc2
+    finally:
+        get_settings.cache_clear()
+        monkeypatch.setattr(worker_tasks, "_PROCESSOR", None)
+
+    class _StubProcessor:
+        def __init__(self, outcome: ProcessorOutcome) -> None:
+            self._outcome = outcome
+
+        def process_job(self, *, job_id: str, trace_id: str) -> ProcessorOutcome:
+            _ = (job_id, trace_id)
+            return self._outcome
+
+    # 2) 정상 완료 반환
+    monkeypatch.setattr(
+        worker_tasks,
+        "_get_processor",
+        lambda: _StubProcessor(
+            ProcessorOutcome(job_id="doc_ok", final_state=DocumentJobState.SUCCEEDED)
+        ),
+    )
+    ok_res = worker_tasks.process_document.run(job_id="doc_ok", trace_id="tr-1")
+    assert ok_res == {"job_id": "doc_ok", "final_state": "succeeded", "error_code": None, "repro_bundle_key": None}
+
+    # 3) 일시 오류 -> countdown 재시도 위임
+    retry_calls: list[float] = []
+
+    class _RetryTriggeredError(RuntimeError):
+        pass
+
+    def _fake_retry(*, countdown: float) -> Exception:
+        retry_calls.append(countdown)
+        return _RetryTriggeredError("retry")
+
+    monkeypatch.setattr(
+        worker_tasks,
+        "_get_processor",
+        lambda: _StubProcessor(
+            ProcessorOutcome(
+                job_id="doc_retry",
+                final_state=DocumentJobState.RETRYING,
+                should_retry=True,
+                retry_delay_seconds=4.5,
+                error_code="VLM_TIMEOUT",
+            )
+        ),
+    )
+    monkeypatch.setattr(worker_tasks.process_document, "retry", _fake_retry)
+    with pytest.raises(_RetryTriggeredError):
+        worker_tasks.process_document.run(job_id="doc_retry", trace_id="tr-2")
+    assert retry_calls == [4.5]
+
+    # 4) 영구 오류 DEAD_LETTER -> Reject(requeue=False)
+    monkeypatch.setattr(
+        worker_tasks,
+        "_get_processor",
+        lambda: _StubProcessor(
+            ProcessorOutcome(
+                job_id="doc_dlq",
+                final_state=DocumentJobState.DEAD_LETTER,
+                error_code="DOC_CORRUPTED",
+            )
+        ),
+    )
+    with pytest.raises(Reject) as rej_exc:
+        worker_tasks.process_document.run(job_id="doc_dlq", trace_id="tr-3")
+    assert rej_exc.value.requeue is False

@@ -89,6 +89,7 @@ class PlatformSettings(BaseSettings):  # ---- 1
     client_api_keys: str = ""
     admin_api_keys: str = ""
     internal_service_token: str = ""
+    rate_limit_requests_per_minute: int = Field(default=0, ge=0, le=10000)
 
     # HTTP/3(QUIC, RFC 9114) Alt-Svc 광고 및 내부 gRPC 바인딩
     http3_alt_svc: str = ""
