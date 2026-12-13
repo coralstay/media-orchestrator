@@ -65,7 +65,8 @@ media-orchestrator/
 │   └── gcp/            # Google Cloud Platform Terraform (vm_compose / managed + OIDC)
 ├── docs/
 │   ├── architecture/   # Python 9계층 테스트 학습 가이드, 포터블 마크다운 명세, 아키텍처 결정 기록
-│   └── operations/     # 로깅·관측성 가이드, 온프레미스·GPU·GCP 배포 가이드, 장애 대응 런북
+│   ├── operations/     # 로깅·관측성 가이드, 온프레미스·GPU·GCP 배포 가이드, 장애 대응 런북
+│   └── security/       # OWASP Top 10 · API Security Top 10 · 공급망 보안 감사 리포트
 └── references/         # 학습용 도서·공식문서·오픈소스 참고 자료 (.gitignore 제외, MANIFEST.md만 추적)
 ```
 
@@ -139,6 +140,7 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 | [온프레미스 · 폐쇄망 · GPU · GCP 배포 가이드](docs/operations/DEPLOYMENT_AND_ONPREM_GUIDE.md) | 현장 설치 패키지 제작·검수, `CUDA/MIG/MPS/vLLM` 자원 분할, `GCP Terraform` 배포 |
 | [실무 10대 장애 유형 및 방어 코드 매트릭스](docs/operations/PRODUCTION_FAILURE_DEFENSES.md) | 좀비 작업 회수·ShedLock 분산 잠금·CleanupBudget·vLLM 회로 차단기·PDF 폭탄·로그 비밀 마스킹·관리자 감사 로그 |
 | [운영 장애 대응 런북](docs/operations/INCIDENT_RUNBOOK.md) | 실패율 급등·DLQ 적체·지연·메모리 폭주·vLLM 과부하·보안 공격 급증 대응 절차 |
+| [OWASP 보안 감사 및 공급망 통제 리포트](docs/security/OWASP_SECURITY_AUDIT.md) | OWASP Top 10 · API Security Top 10 · 제로 트러스트 인증 · 악성 PDF 방어 · Trivy/SBOM/SLSA 감사 매트릭스 |
 | [참고 도서·공식 문서 목록](references/MANIFEST.md) | 설계에 반영한 도서 44종, 공식 문서 35종, 오픈소스 34종 카탈로그 |
 
 ## 라이선스 및 출처 고지
