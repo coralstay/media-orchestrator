@@ -43,7 +43,7 @@ jobs:
       - name: L1-L4 Fast Test Pyramid (unit · arch/ArchUnit · slice · contract)
         run: .venv/bin/pytest -v -m "unit or arch or slice or contract"
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "~1.10"
           terraform_wrapper: false
