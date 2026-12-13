@@ -1,0 +1,102 @@
+# ---
+# title: deploy
+# description: main 푸시 시 CI 게이트 통과 후 GCP Workload Identity(OIDC)로 Artifact Registry·Cloud Run에 배포하는 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-gcp-prod
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy-gcp:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
+      AR_REPO: ${{ vars.GCP_AR_REPO || 'media-orchestrator' }}
+      CLOUD_RUN_SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'media-orchestrator-gateway' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build immutable container image
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/media-orchestrator:${GITHUB_SHA}"
+          docker build -t "${IMAGE}" .
+          echo "DEPLOY_IMAGE=${IMAGE}" >> "$GITHUB_ENV"
+
+      - name: Pre-release CVE Gate (NIST SSDF / Trivy HIGH+CRITICAL exit-code=1)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: ${{ env.DEPLOY_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM for release artifact
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: ${{ env.DEPLOY_IMAGE }}
+          format: cyclonedx
+          output: release-sbom.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sbom-cyclonedx
+          path: release-sbom.cdx.json
+
+      - name: Push immutable container image and capture digest
+        run: |
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker push "${DEPLOY_IMAGE}"
+          DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${DEPLOY_IMAGE}" | awk -F'@' '{print $2}')"
+          echo "IMAGE_DIGEST=${DIGEST}" >> "$GITHUB_ENV"
+
+      - name: Attest SLSA Build Provenance (SLSA v1.0)
+        if: env.IMAGE_DIGEST != ''
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/media-orchestrator
+          subject-digest: ${{ env.IMAGE_DIGEST }}
+          push-to-registry: false
+
+      - name: Deploy Cloud Run Gateway and run Post-Deployment Acceptance Gate
+        run: |
+          gcloud run deploy "${CLOUD_RUN_SERVICE}" \
+            --image="${DEPLOY_IMAGE}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --quiet
+          SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --region="${GCP_REGION}" --format='value(status.url)')"
+          python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"

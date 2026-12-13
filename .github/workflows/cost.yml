@@ -1,0 +1,76 @@
+# ---
+# title: cost
+# description: GCP Terraform 변경 PR마다 Infracost 월 비용 차이를 코멘트하고 월 $30 상한을 검사하는 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: cost
+
+on:
+  pull_request:
+    paths:
+      - "deploy/gcp/**"
+      - "infracost.yml"
+      - ".github/workflows/cost.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: cost-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  infracost:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check INFRACOST_API_KEY
+        id: key
+        env:
+          INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+        run: |
+          if [ -n "$INFRACOST_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::INFRACOST_API_KEY secret 미설정으로 비용 추정을 건너뜁니다."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+
+      - uses: infracost/actions/setup@v3
+        if: steps.key.outputs.present == 'true'
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      - name: Generate Infracost breakdown
+        if: steps.key.outputs.present == 'true'
+        run: |
+          infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
+
+      - name: Comment cost table on PR
+        if: steps.key.outputs.present == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          infracost comment github --path="$RUNNER_TEMP/infracost.json" \
+            --repo="$GITHUB_REPOSITORY" --pull-request="${{ github.event.pull_request.number }}" \
+            --github-token="$GITHUB_TOKEN" --behavior=update
+
+      - name: Guard monthly budget (<= $30 USD)
+        if: steps.key.outputs.present == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "infracost.json"), encoding="utf-8") as fh:
+              data = json.load(fh)
+          total = float(data.get("totalMonthlyCost") or 0.0)
+          print(f"Estimated monthly GCP cost: USD {total:.2f}")
+          sys.exit(0 if total <= 30.0 else 1)
+          PY

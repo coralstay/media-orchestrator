@@ -1,0 +1,85 @@
+# ---
+# title: sonar
+# description: PR마다 SonarQube Community 서비스 컨테이너로 파이썬 코드 스멜·보안 핫스팟·커버리지 품질 게이트를 검증하는 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: sonar
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      sonar-db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sonar
+          POSTGRES_PASSWORD: sonar_ci_ephemeral
+          POSTGRES_DB: sonar
+        options: >-
+          --health-cmd "pg_isready -U sonar -d sonar"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      sonarqube:
+        image: sonarqube:community
+        env:
+          SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+          SONAR_JDBC_USERNAME: sonar
+          SONAR_JDBC_PASSWORD: sonar_ci_ephemeral
+          SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+          SONAR_TELEMETRY_ENABLE: "false"
+        ports:
+          - "9000:9000"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+
+      - name: Generate Python coverage.xml for SonarQube
+        run: |
+          uv venv --python 3.14 .venv
+          uv pip install --python .venv/bin/python -e ".[backend,dev]"
+          .venv/bin/pytest -m "unit or arch or slice or contract" \
+            --cov=document_core --cov=media_contracts --cov=media_platform \
+            --cov=gateway_fastapi --cov=document_worker \
+            --cov-branch --cov-report=xml:coverage.xml
+
+      - name: Wait for SonarQube and run scanner
+        env:
+          SONAR_INIT_LOGIN: admin
+        run: |
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:9000/api/system/status | grep -q '"status":"UP"'; then
+              break
+            fi
+            sleep 5
+          done
+          NEW_PASS="$(openssl rand -hex 16)"
+          echo "::add-mask::${NEW_PASS}"
+          curl -sf --user "${SONAR_INIT_LOGIN}:${SONAR_INIT_LOGIN}" -X POST \
+            "http://127.0.0.1:9000/api/users/change_password?login=${SONAR_INIT_LOGIN}&previousPassword=${SONAR_INIT_LOGIN}&password=${NEW_PASS}"
+          SONAR_TOKEN="$(curl -sf --user "${SONAR_INIT_LOGIN}:${NEW_PASS}" -X POST \
+            "http://127.0.0.1:9000/api/user_tokens/generate?name=ci-scan" | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")"
+          echo "::add-mask::${SONAR_TOKEN}"
+          docker run --rm --network host -v "${PWD}:/usr/src" \
+            -e "SONAR_HOST_URL=http://127.0.0.1:9000" \
+            -e "SONAR_TOKEN=${SONAR_TOKEN}" \
+            sonarsource/sonar-scanner-cli:11 -Dsonar.qualitygate.wait=true

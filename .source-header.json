@@ -1,3 +1,22 @@
 {
-  "include": ["**"]
+  "include": ["**"],
+  "exclude": [
+    "references/books/**",
+    "references/official-docs/**",
+    "references/oss-src/**",
+    "**/node_modules/**",
+    "**/.venv/**",
+    "**/venv/**",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+    "**/.ruff_cache/**",
+    "**/opensource/**",
+    "**/.opensource/**",
+    "**/backlog/**",
+    "**/coralstay/document/v1/*_pb2*.py",
+    "deploy/gcp/.terraform/**",
+    "deploy/gcp/.terraform.lock.hcl",
+    "**/*.bak",
+    "**/*.bak/**"
+  ]
 }

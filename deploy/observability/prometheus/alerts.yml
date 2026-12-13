@@ -1,0 +1,84 @@
+# ---
+# title: prometheus-anomaly-alerts
+# description: 문서 파이프라인 장애 대응·이상 탐지·보안 공격 폭주 감지를 위한 Prometheus 7대 알림 규칙
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+groups:
+  - name: document_pipeline_slo_and_anomalies
+    rules:
+      - alert: DocumentHighFailureRate
+        expr: |
+          sum(rate(document_jobs_completed_total{final_state!="succeeded"}[5m]))
+            /
+          clamp_min(sum(rate(document_jobs_completed_total[5m])), 0.001) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+          domain: document
+        annotations:
+          summary: "도큐먼트 처리 실패율이 5%를 초과했습니다."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#1-실패율-급등"
+
+      - alert: DocumentDeadLetterQueueGrowth
+        expr: increase(document_dlq_messages_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          domain: document
+        annotations:
+          summary: "실패 격리 대기열(DLQ)로 영구 오류 작업이 적체되고 있습니다."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#2-dlq-적체-및-실패번들-전달"
+
+      - alert: DocumentQueueWaitLatencyAnomaly
+        expr: histogram_quantile(0.95, sum(rate(document_queue_wait_seconds_bucket[5m])) by (le)) > 30
+        for: 5m
+        labels:
+          severity: warning
+          domain: document
+        annotations:
+          summary: "문서 큐 상위 95백분위 대기 시간이 30초를 초과했습니다."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#3-큐-적체-및-지연-급등"
+
+      - alert: DocumentEngineLatencySpike
+        expr: histogram_quantile(0.95, sum(rate(document_stage_duration_seconds_bucket[5m])) by (le, stage)) > 60
+        for: 5m
+        labels:
+          severity: warning
+          domain: document
+        annotations:
+          summary: "문서 파이프라인 단계({{ $labels.stage }}) p95 지연이 60초를 초과했습니다."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#3-큐-적체-및-지연-급등"
+
+      - alert: DocumentWorkerMemoryAnomaly
+        expr: max(document_worker_peak_rss_mb) > 768
+        for: 3m
+        labels:
+          severity: warning
+          domain: document
+        annotations:
+          summary: "워커 실제 메모리 점유량이 768 MiB를 초과했습니다(메모리 누수·대용량 PDF 의심)."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#4-워커-메모리-폭주"
+
+      - alert: DocumentRetryStorm
+        expr: sum(rate(document_job_retries_total[5m])) * 60 > 10
+        for: 3m
+        labels:
+          severity: warning
+          domain: document
+        annotations:
+          summary: "분당 재시도가 10건을 초과했습니다(vLLM/스토리지 일시 장애 의심)."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#5-vllm-추론-과부하"
+
+      - alert: DocumentSecurityAttackSpike
+        expr: sum(increase(document_security_blocks_total[5m])) >= 5
+        for: 1m
+        labels:
+          severity: security
+          domain: document
+        annotations:
+          summary: "5분 내 악성 PDF/보안 차단 요청이 5건 이상 급증했습니다."
+          runbook: "docs/operations/INCIDENT_RUNBOOK.md#6-보안-위협-급증"

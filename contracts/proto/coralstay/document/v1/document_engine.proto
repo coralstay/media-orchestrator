@@ -1,0 +1,105 @@
+// ---
+// title: document_engine_proto
+// description: Google AIP·Protobuf Style Guide·gRPC HTTP/2 표준 준수 내부 DocumentEngineService 계약(v1)
+// authors: [coralstay]
+// license: AGPL-3.0-only
+// status: draft
+// created_date: '2026-12-14'
+// updated_date: '2026-12-14'
+// ---
+// [왜] 외부 RESTful HTTP/1.1·2·3 게이트웨이와 분리된 내부 시스템 간 고속·강타입 문서 처리 RPC 경계를
+//   Protocol Buffers v3 공식 스타일 가이드(protobuf.dev) 및 Google AIP(121/154/155/193) 표준으로 정의한다.
+// [동작] InspectPdf(사전 바이트 보안·프레이밍 검사) 및 ProcessDocument(동기 문서 변환 -> 포터블 마크다운) RPC를 선언한다.
+// [확인] make proto-gen 으로 Python gRPC 스텁을 생성하고 worker-document/tests/test_grpc_engine_slice.py 로 검증한다.
+// [한계] 헬스 체크는 표준 grpc.health.v1.Health 프로토콜을 별도 서비스로 등록해 중복 정의를 피한다.
+
+syntax = "proto3";
+
+package coralstay.document.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// PDF 1차 텍스트·래스터 추출기 백엔드(Protobuf 스타일 가이드: 타입 접두어 + *_UNSPECIFIED = 0).
+enum ExtractorBackend {
+  EXTRACTOR_BACKEND_UNSPECIFIED = 0;
+  EXTRACTOR_BACKEND_PYMUPDF = 1;
+  EXTRACTOR_BACKEND_PYPDF = 2;
+}
+
+// 2단 비전 언어 모델 추론 백엔드.
+enum VlmBackend {
+  VLM_BACKEND_UNSPECIFIED = 0;
+  VLM_BACKEND_NONE = 1;
+  VLM_BACKEND_VLLM = 2;
+  VLM_BACKEND_GEMINI = 3;
+  VLM_BACKEND_MOCK = 4;
+}
+
+// 산출물 포맷 열거형.
+enum OutputFormat {
+  OUTPUT_FORMAT_UNSPECIFIED = 0;
+  OUTPUT_FORMAT_PORTABLE_MARKDOWN = 1;
+  OUTPUT_FORMAT_JSON = 2;
+  OUTPUT_FORMAT_CHUNKS = 3;
+  OUTPUT_FORMAT_REPORT = 4;
+}
+
+// 내부 문서 처리 코어 엔진 gRPC 서비스 (HTTP/2 단일 커넥션 멀티플렉싱).
+service DocumentEngineService {
+  // PDF 바이트 프레이밍(%PDF-/%%EOF)과 위험 태그(/JavaScript, /Launch 등)를 파싱 전 검사한다.
+  rpc InspectPdf(InspectPdfRequest) returns (InspectPdfResponse);
+
+  // PDF 바이트를 처리해 포터블 마크다운(.pmd.md) 및 페이지 품질 요약을 반환한다.
+  rpc ProcessDocument(ProcessDocumentRequest) returns (ProcessDocumentResponse);
+}
+
+message InspectPdfRequest {
+  string trace_id = 1;
+  string source_filename = 2;
+  bytes pdf_bytes = 3;
+  int64 max_file_bytes = 4;
+  bool reject_dangerous_pdf = 5;
+}
+
+message InspectPdfResponse {
+  bool safe = 1;
+  bool valid_header = 2;
+  bool valid_eof = 3;
+  string sha256 = 4;
+  int64 size_bytes = 5;
+  repeated string dangerous_tags = 6;
+  string error_code = 7;
+  string error_message = 8;
+}
+
+message ProcessDocumentRequest {
+  string job_id = 1;
+  string trace_id = 2;
+  string source_filename = 3;
+  bytes pdf_bytes = 4;
+  ExtractorBackend extractor = 5;
+  VlmBackend vlm_backend = 6;
+  repeated OutputFormat output_formats = 7;
+  bool reject_dangerous_pdf = 8;
+  int32 max_pages = 9;
+}
+
+message PageQuality {
+  int32 page_number = 1;
+  bool passed = 2;
+  repeated string failed_rules = 3;
+  double reading_order_nid = 4;
+  double latency_ms = 5;
+}
+
+message ProcessDocumentResponse {
+  string job_id = 1;
+  string engine_version = 2;
+  string source_sha256 = 3;
+  int32 page_count = 4;
+  int32 pages_passed = 5;
+  string portable_markdown = 6;
+  bool portable_markdown_valid = 7;
+  repeated PageQuality pages = 8;
+  google.protobuf.Timestamp generated_at = 9;
+}

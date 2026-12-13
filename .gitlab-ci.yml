@@ -1,10 +1,38 @@
 # ---
 # title: gitlab-ci
-# description: media-orchestrator CI 검증 파이프라인 매니페스트 초기 스켈레톤
+# description: 폐쇄망 GitLab Runner 대응 파이썬 9계층 품질·보안 검증 파이프라인
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-08'
-# updated_date: '2026-12-10'
+# updated_date: '2026-12-14'
 # ---
-stages: []
+stages:
+  - lint
+  - test
+  - security
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+lint_and_arch:
+  stage: lint
+  image: python:3.14-slim
+  script:
+    - pip install -e ".[backend,dev]"
+    - ruff check contracts document-core platform gateway-fastapi worker-document tests deploy
+    - pytest -v -m arch
+
+unit_slice_contract:
+  stage: test
+  image: python:3.14-slim
+  script:
+    - pip install -e ".[backend,dev]"
+    - pytest -v -m "unit or slice or contract" --cov=document_core --cov=media_contracts --cov=media_platform --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-fail-under=80
+
+security_sast:
+  stage: security
+  image: python:3.14-slim
+  script:
+    - pip install ruff
+    - ruff check --select S contracts document-core platform gateway-fastapi worker-document deploy

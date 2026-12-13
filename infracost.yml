@@ -1,0 +1,13 @@
+# ---
+# title: infracost
+# description: Google Cloud Platform Terraform 비용 추정 설정
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+version: 0.1
+projects:
+  - path: deploy/gcp
+    name: gcp-document-backend

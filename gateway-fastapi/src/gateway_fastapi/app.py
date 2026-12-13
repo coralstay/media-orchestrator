@@ -1,0 +1,181 @@
+# ---
+# title: gateway_app
+# description: HTTP/1.1·2·3 및 RFC 9110·9111·9457·8288 표준 준수 FastAPI 공용 게이트웨이 애플리케이션 팩토리
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+# [왜] A안 공용 게이트웨이의 진입점을 create_app() 팩토리로 구성해 RFC 9457 Problem Details 전역 예외 처리,
+#   RFC 9111 리소스별 캐시 제어, RFC 9114 HTTP/3 Alt-Svc 광고, 보안 응답 헤더를 일관 적용한다.
+#   참고: 『모던 API 아키텍처 설계 전략』, 『RESTful Web API』, RFC 9110~9114, RFC 9457.
+# [동작] create_app(container=...)으로 FastAPI 앱을 생성하고 /v1 루트 탐색, /healthz, /readyz, /metrics, /v1/documents 라우터를 등록한다.
+# [확인] gateway-fastapi/tests/test_documents_api_slice.py 및 tests/contract/test_openapi_and_pmd_contract.py로 검증한다.
+# [한계] TLS 종단 및 HTTP/3 QUIC(UDP 443) 멀티플렉싱은 앞단 에지 프록시(deploy/edge/Caddyfile 또는 Cloud Load Balancer)가 담당한다.
+"""공용 외부 HTTP 게이트웨이 FastAPI 애플리케이션 팩토리."""
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+
+import structlog
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+
+from gateway_fastapi.dispatcher import CeleryTaskDispatcher, TaskDispatcherPort
+from gateway_fastapi.http_standards import (
+    ProblemDetailError,
+    build_problem_response,
+    format_link_header,
+)
+from gateway_fastapi.routes.documents import GatewayContainer
+from gateway_fastapi.routes.documents import router as documents_router
+from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
+from media_platform.observability import (
+    configure_logging,
+    new_trace_id,
+    render_prometheus_metrics,
+)
+from media_platform.settings import PlatformSettings, get_settings
+from media_platform.storage import StoragePort, build_storage
+
+__all__ = ["create_app", "create_default_container"]
+
+
+def create_default_container(settings: PlatformSettings | None = None) -> GatewayContainer:
+    """환경 설정으로부터 운영용 PostgreSQL·스토리지·Celery 디스패처 컨테이너를 조립한다."""
+    cfg = settings or get_settings()
+    engine = create_db_engine(cfg.database_url)
+    repo = DocumentJobRepository(create_session_factory(engine))
+    if cfg.database_url.startswith("sqlite"):
+        repo.ensure_schema()
+    storage: StoragePort = build_storage(cfg)
+    dispatcher: TaskDispatcherPort = CeleryTaskDispatcher(
+        broker_url=cfg.broker_url,
+        result_backend=cfg.redis_url,
+    )
+    return GatewayContainer(settings=cfg, repo=repo, storage=storage, dispatcher=dispatcher)
+
+
+def _register_rfc9457_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ProblemDetailError)
+    async def handle_problem_exception(request: Request, exc: ProblemDetailError) -> Response:
+        return build_problem_response(
+            request=request,
+            status_code=exc.status_code,
+            title=exc.title,
+            error_code=exc.error_code,
+            detail=exc.detail,
+            trace_id=exc.trace_id,
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(HTTPException)
+    async def handle_http_exception(request: Request, exc: HTTPException) -> Response:
+        detail_text = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+        return build_problem_response(
+            request=request,
+            status_code=exc.status_code,
+            title="HTTP Error",
+            error_code=f"HTTP_{exc.status_code}",
+            detail=detail_text,
+            headers=dict(exc.headers or {}),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_exception(request: Request, exc: RequestValidationError) -> Response:
+        return build_problem_response(
+            request=request,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            title="Request Validation Failed",
+            error_code="REQUEST_VALIDATION_FAILED",
+            detail=str(exc.errors()[:3]),
+        )
+
+
+def create_app(container: GatewayContainer | None = None) -> FastAPI:  # ---- 1
+    """의존성 컨테이너를 주입받아 HTTP/REST 표준 준수 게이트웨이 FastAPI 애플리케이션을 생성한다."""
+    active_container = container or create_default_container()
+    configure_logging(
+        service_name=f"{active_container.settings.service_name}-gateway",
+        log_level=active_container.settings.log_level,
+    )
+
+    app = FastAPI(
+        title="media-orchestrator gateway",
+        version="0.2.0",
+        description=(
+            "IETF RFC 9110/9111/9112/9113/9114/9457/8288 및 리처드슨 성숙도 모델 Level 3 준수 "
+            "도큐먼트 처리 엔진 공용 게이트웨이 (A안: /v1/documents 활성, /v1/images 예약)"
+        ),
+    )
+    app.state.container = active_container
+    _register_rfc9457_exception_handlers(app)
+
+    @app.middleware("http")
+    async def trace_protocol_and_security_middleware(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        trace_id = (request.headers.get("X-Trace-Id") or "").strip()[:64] or new_trace_id()
+        request.state.trace_id = trace_id
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(trace_id=trace_id, path=request.url.path, method=request.method)
+        response = await call_next(request)
+        response.headers["X-Trace-Id"] = trace_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        # RFC 9111: 라우트가 지정한 리소스 캐시 정책(예: 불변 산출물 max-age=31536000)을 덮어쓰지 않는다.
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("Vary", "Accept, Authorization, X-API-Key")
+        if active_container.settings.http3_alt_svc:
+            response.headers["Alt-Svc"] = active_container.settings.http3_alt_svc
+        return response
+
+    @app.get("/v1", tags=["discovery"], summary="API v1 하이퍼미디어 진입점(HATEOAS 루트)")
+    def api_v1_root(response: Response) -> dict[str, object]:
+        response.headers["Cache-Control"] = "public, max-age=300"
+        response.headers["Link"] = format_link_header(
+            [
+                ("/v1/documents/jobs", "collection", "application/json"),
+                ("/openapi.json", "service-desc", "application/openapi+json"),
+            ]
+        )
+        return {
+            "service": active_container.settings.service_name,
+            "version": "v1",
+            "protocols": ["HTTP/1.1", "HTTP/2", "HTTP/3", "gRPC/HTTP2"],
+            "links": {
+                "document_jobs": {"href": "/v1/documents/jobs", "method": "GET"},
+                "submit_document_job": {"href": "/v1/documents/jobs", "method": "POST"},
+                "openapi": {"href": "/openapi.json", "method": "GET"},
+            },
+        }
+
+    @app.get("/healthz", tags=["ops"], summary="프로세스 생존 확인(Liveness)")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz", tags=["ops"], summary="데이터베이스·스토리지 준비 상태 확인(Readiness)")
+    def readyz(response: Response) -> dict[str, object]:
+        db_ok = active_container.repo.healthcheck()
+        storage_ok = active_container.storage.healthcheck()
+        ready = db_ok and storage_ok
+        if not ready:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"ready": ready, "database": db_ok, "storage": storage_ok}
+
+    @app.get("/metrics", tags=["ops"], summary="Prometheus 메트릭 노출")
+    def metrics() -> Response:
+        body, content_type = render_prometheus_metrics()
+        return Response(content=body, media_type=content_type)
+
+    app.include_router(documents_router)
+    return app
+
+
+# ======== 노트 ========
+# 1 HTTP/REST 표준 통합 앱 팩토리
+#   설명: 전역 RFC 9457 Problem Details 핸들러, RFC 9111 리소스별 Cache-Control 보존, RFC 9114 HTTP/3 Alt-Svc 광고를 통합 제공한다.
+#   관련: docs/architecture/API_STANDARDS_AND_STRIDE.md

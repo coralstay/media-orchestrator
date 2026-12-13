@@ -1,0 +1,14 @@
+.git
+.venv
+.pytest_cache
+.ruff_cache
+.hypothesis
+__pycache__
+*.pyc
+*.egg-info
+references
+coverage.xml
+.env
+.local_storage
+.local_dev_jobs.db
+*.bak

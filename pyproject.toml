@@ -1,0 +1,165 @@
+# ---
+# title: pyproject
+# description: media-orchestrator 통합 Python 3.14 워크스페이스 의존성·린트·테스트 설정
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "media-orchestrator"
+version = "0.1.0"
+description = "도큐먼트·이미지 처리 엔진 서비스화 백엔드 및 독립 문서 처리 코어(document-core)"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "coralstay" }]
+requires-python = ">=3.14"
+dependencies = [
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "httpx>=0.28.0",
+    "PyYAML>=6.0.2",
+    "pymupdf>=1.25.0",
+    "pypdf>=5.0.0",
+    "structlog>=25.1.0",
+]
+
+[project.optional-dependencies]
+backend = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "python-multipart>=0.0.20",
+    "celery>=5.5.0",
+    "redis>=5.2.0",
+    "sqlalchemy>=2.0.38",
+    "alembic>=1.14.0",
+    "psycopg[binary]>=3.2.4",
+    "prometheus-client>=0.21.1",
+    "opentelemetry-api>=1.30.0",
+    "opentelemetry-sdk>=1.30.0",
+    "minio>=7.2.15",
+    "google-cloud-storage>=3.0.0",
+    "grpcio>=1.70.0",
+    "grpcio-health-checking>=1.70.0",
+    "protobuf>=5.29.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "hypothesis>=6.125.0",
+    "ruff>=0.9.0",
+    "grpcio-tools>=1.70.0",
+]
+
+[project.scripts]
+doc-repro = "document_core.repro.cli:main"
+
+[tool.setuptools]
+packages = [
+    "document_core",
+    "document_core.shared",
+    "document_core.ingestion",
+    "document_core.extractors",
+    "document_core.vlm",
+    "document_core.quality",
+    "document_core.structuring",
+    "document_core.pipeline",
+    "document_core.repro",
+    "media_contracts",
+    "media_contracts.document",
+    "media_contracts.document.v1",
+    "media_contracts.image",
+    "media_contracts.image.v1",
+    "coralstay",
+    "coralstay.document",
+    "coralstay.document.v1",
+    "media_platform",
+    "media_platform.db",
+    "gateway_fastapi",
+    "gateway_fastapi.routes",
+    "document_worker",
+]
+
+[tool.setuptools.package-dir]
+document_core = "document-core/src/document_core"
+media_contracts = "contracts/src/media_contracts"
+coralstay = "contracts/src/coralstay"
+media_platform = "platform/src/media_platform"
+gateway_fastapi = "gateway-fastapi/src/gateway_fastapi"
+document_worker = "worker-document/src/document_worker"
+
+[tool.pytest.ini_options]
+pythonpath = ["document-core/src", "contracts/src", "platform/src", "gateway-fastapi/src", "worker-document/src"]
+testpaths = ["document-core/tests", "contracts/tests", "platform/tests", "gateway-fastapi/tests", "worker-document/tests", "tests"]
+addopts = "--strict-markers -q"
+markers = [
+    "unit: L1 순수 도메인·코어 단위 및 Hypothesis 속성 테스트 (웹·큐·DB·컨테이너 0)",
+    "arch: L2 아키텍처 피트니스(Python판 ArchUnit — 계층 방향·순환 의존·복잡도·마커 규칙)",
+    "slice: L3 웹/클라이언트 슬라이스 테스트(FastAPI TestClient + 가짜 의존성 / MockTransport)",
+    "contract: L4 OpenAPI 스펙·오류 코드·포터블 마크다운(.pmd.md) 계약 테스트",
+    "integration: L5 실제 컨테이너(PostgreSQL·RabbitMQ·Redis·MinIO) 연동 통합 테스트",
+    "e2e: L6 전체 스택(FastAPI->RabbitMQ->Celery->Core->PG/MinIO) 블랙박스 종단간 테스트",
+    "nfr: L7 비기능(부하·보안·장애 복구) 테스트",
+    "mutation: L8 AST 변이 테스트(단언 강도 검증)",
+]
+
+[tool.coverage.run]
+source = ["document_core", "media_contracts", "media_platform", "gateway_fastapi", "document_worker"]
+branch = true
+omit = ["**/coralstay/document/v1/*_pb2*.py"]
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.",
+    "if __name__ == .__main__.:",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+extend-exclude = ["**/coralstay/document/v1/*_pb2*.py"]
+src = [
+    "document-core/src",
+    "document-core/tests",
+    "contracts/src",
+    "contracts/tests",
+    "platform/src",
+    "platform/tests",
+    "gateway-fastapi/src",
+    "gateway-fastapi/tests",
+    "worker-document/src",
+    "worker-document/tests",
+    "tests",
+]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "B", "S", "SIM", "ERA", "PIE", "ARG", "UP", "C4",
+    "C901", "PLR0912", "PLR0913", "PLR0915", "RET", "RUF", "I", "N", "PERF", "FURB",
+]
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+# source-header 프론트매터(`# title: ...`)와 본문 노트(`# 1 제목`)를 ERA001이 주석 코드로 오탐한다.
+# 테스트 파일에서는 assert(S101)·테스트용 비밀번호(S105/S106)·임시경로(S108)를 허용한다.
+"**/src/**/*.py" = ["ERA001"]
+"**/tests/**/*.py" = ["ERA001", "S101", "S105", "S106", "S108"]
+"platform/alembic/**/*.py" = ["ERA001"]
+"tests/**/*.py" = ["ERA001", "S101", "S105", "S106", "S108"]
+"deploy/**/*.py" = ["ERA001", "S603", "S607"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 8
+max-branches = 10
+max-statements = 55

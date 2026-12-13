@@ -1,0 +1,29 @@
+# ---
+# title: alertmanager-config
+# description: 심각도(critical·security·warning)별 장애 대응 알림 라우팅 Alertmanager 설정
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+route:
+  group_by: ["alertname", "domain", "severity"]
+  group_wait: 15s
+  group_interval: 2m
+  repeat_interval: 1h
+  receiver: default-webhook
+  routes:
+    - matchers:
+        - severity="security"
+      receiver: security-incident
+      repeat_interval: 15m
+    - matchers:
+        - severity="critical"
+      receiver: oncall-critical
+      repeat_interval: 30m
+
+receivers:
+  - name: default-webhook
+  - name: security-incident
+  - name: oncall-critical

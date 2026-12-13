@@ -1,0 +1,49 @@
+# ---
+# title: edge-caddyfile
+# description: HTTP/1.1(RFC 9112)·HTTP/2(RFC 9113)·HTTP/3 QUIC(RFC 9114) 종단 및 내부 gRPC(h2c) 라우팅 에지 프록시 설정
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+{
+	servers {
+		# HTTP/1.1, HTTP/2(TLS ALPN h2), HTTP/3(QUIC/UDP 443) 3세대 프로토콜 동시 활성화
+		protocols h1 h2 h3
+	}
+}
+
+{$EDGE_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		Alt-Svc "h3=\":443\"; ma=86400"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# 외부 RESTful HTTP/1.1·2·3 API -> gateway-fastapi
+	handle /v1/* {
+		reverse_proxy gateway:8000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Trace-Id {http.request.header.X-Trace-Id}
+		}
+	}
+
+	# 내부 시스템 간 gRPC(HTTP/2 h2c) 라우팅 (운영 환경에서는 사설 네트워크·mTLS 경계로 제한)
+	handle /coralstay.document.v1.DocumentEngineService/* {
+		reverse_proxy h2c://grpc-engine:50051
+	}
+
+	handle /healthz {
+		reverse_proxy gateway:8000
+	}
+
+	handle /readyz {
+		reverse_proxy gateway:8000
+	}
+}

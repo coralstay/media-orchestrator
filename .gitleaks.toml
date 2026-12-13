@@ -1,0 +1,21 @@
+# ---
+# title: gitleaks-config
+# description: gitignored 로컬 참고 자료(references/)와 가상환경(.venv/)을 제외한 저장소 비밀 유출 검사 설정
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+[extend]
+useDefault = true
+
+[allowlist]
+description = "gitignored 로컬 가상환경·참고 자료·Terraform 플러그인 캐시만 제외하고 프로젝트 소스는 전수 스캔"
+paths = [
+  '''^references/''',
+  '''^\.venv/''',
+  '''^deploy/gcp/\.terraform/''',
+  '''^\.pytest_cache/''',
+  '''^\.ruff_cache/''',
+]

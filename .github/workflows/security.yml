@@ -1,0 +1,90 @@
+# ---
+# title: security
+# description: 코드 위협(Bandit/Ruff S)·비밀 유출(Gitleaks)·컨테이너/의존성 CVE(Trivy)·인프라 보안(Checkov) 자동 탐지 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  secret-and-sast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+
+      - name: Static Security Threat Scan (Ruff Bandit S rules)
+        run: |
+          uvx ruff check --select S contracts document-core platform gateway-fastapi worker-document deploy
+
+  iac-and-container-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkov IaC & Dockerfile Security Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform,dockerfile,docker_compose
+          soft_fail: true
+
+      - name: Build Docker image for Trivy CVE scan
+        run: docker build -t media-orchestrator:security-scan .
+
+      - name: Trivy Container & Filesystem Vulnerability Scan (SARIF)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: media-orchestrator:security-scan
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Upload Trivy SARIF to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Generate CycloneDX SBOM (NIST SSDF / SLSA)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          image-ref: media-orchestrator:security-scan
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: container-sbom-cyclonedx
+          path: sbom.cdx.json

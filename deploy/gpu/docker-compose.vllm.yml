@@ -1,0 +1,51 @@
+# ---
+# title: gpu-vllm-compose
+# description: NVIDIA CUDA · MIG/MPS 자원 분할 환경에서 Qwen2.5-VL을 서빙하는 vLLM Compose 오버레이
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.7.3
+    ipc: host
+    ports:
+      - "${VLLM_PORT:-8001}:8000"
+    environment:
+      # MIG 파티션 UUID 또는 물리 GPU 인덱스를 주입 (예: MIG-xxxx 또는 0)
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-0}
+      # MPS 사용 시 활성 스레드·메모리 상한을 제한해 워커 간 GPU 경합을 제어
+      CUDA_MPS_ACTIVE_THREAD_PERCENTAGE: ${CUDA_MPS_ACTIVE_THREAD_PERCENTAGE:-50}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
+      TRANSFORMERS_OFFLINE: ${TRANSFORMERS_OFFLINE:-1}
+    volumes:
+      - ${LOCAL_MODEL_CACHE_DIR:-./models}:/models:ro
+    command:
+      - --model
+      - ${VLLM_MODEL_PATH:-/models/Qwen2.5-VL-7B-Instruct}
+      - --served-model-name
+      - ${VLLM_MODEL_NAME:-Qwen/Qwen2.5-VL-7B-Instruct}
+      - --gpu-memory-utilization
+      - ${VLLM_GPU_MEMORY_UTILIZATION:-0.85}
+      - --max-model-len
+      - ${VLLM_MAX_MODEL_LEN:-8192}
+      - --max-num-seqs
+      - ${VLLM_MAX_NUM_SEQS:-16}
+      - --limit-mm-per-prompt
+      - image=2
+      - --dtype
+      - auto
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20

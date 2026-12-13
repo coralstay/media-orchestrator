@@ -1,0 +1,904 @@
+{
+  "components": {
+    "schemas": {
+      "ArtifactDownloadMeta": {
+        "description": "다운로드 가능한 정본 산출물 가용 여부 요약.",
+        "properties": {
+          "chunks": {
+            "default": false,
+            "title": "Chunks",
+            "type": "boolean"
+          },
+          "json_document": {
+            "default": false,
+            "title": "Json Document",
+            "type": "boolean"
+          },
+          "portable_markdown": {
+            "default": false,
+            "title": "Portable Markdown",
+            "type": "boolean"
+          },
+          "report": {
+            "default": false,
+            "title": "Report",
+            "type": "boolean"
+          }
+        },
+        "title": "ArtifactDownloadMeta",
+        "type": "object"
+      },
+      "Body_submit_document_job_v1_documents_jobs_post": {
+        "properties": {
+          "extractor": {
+            "$ref": "#/components/schemas/ExtractorBackend",
+            "default": "pymupdf"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "처리할 PDF 문서 파일",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "output_formats": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Formats"
+          },
+          "reject_dangerous_pdf": {
+            "default": true,
+            "title": "Reject Dangerous Pdf",
+            "type": "boolean"
+          },
+          "vlm_backend": {
+            "$ref": "#/components/schemas/VlmBackend",
+            "default": "none"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_submit_document_job_v1_documents_jobs_post",
+        "type": "object"
+      },
+      "DocumentJobListResponse": {
+        "description": "작업 목록 페이지네이션 및 하이퍼미디어 링크 응답 스키마.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentJobResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "links": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HypermediaLink"
+            },
+            "title": "Links",
+            "type": "object"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "total_count",
+          "limit",
+          "offset"
+        ],
+        "title": "DocumentJobListResponse",
+        "type": "object"
+      },
+      "DocumentJobResponse": {
+        "description": "도큐먼트 작업 상태·품질·지연·산출물·실패번들·HATEOAS 링크 응답 스키마.",
+        "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ArtifactDownloadMeta"
+          },
+          "attempt_count": {
+            "default": 0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "extractor": {
+            "title": "Extractor",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "has_repro_bundle": {
+            "default": false,
+            "title": "Has Repro Bundle",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "links": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HypermediaLink"
+            },
+            "title": "Links",
+            "type": "object"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "pages_passed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages Passed"
+          },
+          "peak_rss_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Rss Mb"
+          },
+          "queue_wait_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Wait Ms"
+          },
+          "repro_replay_command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repro Replay Command"
+          },
+          "source_filename": {
+            "title": "Source Filename",
+            "type": "string"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          },
+          "source_size_bytes": {
+            "title": "Source Size Bytes",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DocumentJobState"
+          },
+          "total_duration_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Duration Ms"
+          },
+          "trace_id": {
+            "title": "Trace Id",
+            "type": "string"
+          },
+          "vlm_backend": {
+            "title": "Vlm Backend",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "trace_id",
+          "state",
+          "etag",
+          "source_filename",
+          "source_sha256",
+          "source_size_bytes",
+          "extractor",
+          "vlm_backend",
+          "artifacts",
+          "created_at"
+        ],
+        "title": "DocumentJobResponse",
+        "type": "object"
+      },
+      "DocumentJobState": {
+        "description": "도큐먼트 처리 작업의 명시적 생애주기 상태 열거형.",
+        "enum": [
+          "accepted",
+          "preflight",
+          "queued",
+          "extracting",
+          "vlm_stage1",
+          "vlm_stage2",
+          "structuring",
+          "succeeded",
+          "retrying",
+          "dead_letter",
+          "rejected"
+        ],
+        "title": "DocumentJobState",
+        "type": "string"
+      },
+      "ExtractorBackend": {
+        "description": "1단계 PDF 페이지 추출·래스터화 엔진 선택 열거형.",
+        "enum": [
+          "pymupdf",
+          "pypdf"
+        ],
+        "title": "ExtractorBackend",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HypermediaLink": {
+        "description": "리처드슨 성숙도 모델 Level 3(HATEOAS) 응답 본문 링크 객체.",
+        "properties": {
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "method": {
+            "default": "GET",
+            "title": "Method",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "href"
+        ],
+        "title": "HypermediaLink",
+        "type": "object"
+      },
+      "OutputFormat": {
+        "description": "문서 처리 완료 시 생성할 산출물 포맷 열거형.",
+        "enum": [
+          "portable_markdown",
+          "json",
+          "chunks",
+          "report"
+        ],
+        "title": "OutputFormat",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VlmBackend": {
+        "description": "2단 비전 언어 모델 추론 백엔드 선택 열거형.",
+        "enum": [
+          "none",
+          "vllm",
+          "gemini",
+          "mock"
+        ],
+        "title": "VlmBackend",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "IETF RFC 9110/9111/9112/9113/9114/9457/8288 및 리처드슨 성숙도 모델 Level 3 준수 도큐먼트 처리 엔진 공용 게이트웨이 (A안: /v1/documents 활성, /v1/images 예약)",
+    "title": "media-orchestrator gateway",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "프로세스 생존 확인(Liveness)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Prometheus 메트릭 노출",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Readyz Readyz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "데이터베이스·스토리지 준비 상태 확인(Readiness)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/v1": {
+      "get": {
+        "operationId": "api_v1_root_v1_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Api V1 Root V1 Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "API v1 하이퍼미디어 진입점(HATEOAS 루트)",
+        "tags": [
+          "discovery"
+        ]
+      }
+    },
+    "/v1/documents/jobs": {
+      "get": {
+        "description": "상태 필터 및 RFC 8288 Link 페이지네이션으로 도큐먼트 작업 목록을 반환한다.",
+        "operationId": "list_document_jobs_v1_documents_jobs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DocumentJobState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentJobListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "도큐먼트 작업 목록 조회 (RFC 8288 Link 페이지네이션)",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "description": "PDF 문서를 업로드하고 멱등성·페이로드 지문·용량·매직 헤더 검증 후 비동기 큐에 적재한다.",
+        "operationId": "submit_document_job_v1_documents_jobs_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_document_job_v1_documents_jobs_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "도큐먼트 처리 작업 제출 (202 Accepted + Location + Idempotency-Key)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/jobs/{job_id}": {
+      "get": {
+        "description": "단일 작업 상태를 조회한다. `If-None-Match`가 현재 `ETag`와 일치하면 304 Not Modified를 반환한다.",
+        "operationId": "get_document_job_v1_documents_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "도큐먼트 작업 상세 조회 (RFC 9110 조건부 GET: ETag / If-None-Match -> 304)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/jobs/{job_id}/artifacts/{output_format}": {
+      "get": {
+        "description": "완료된 작업의 지정 포맷 산출물 바이트를 불변 캐시·강한 ETag 헤더와 함께 반환한다.",
+        "operationId": "download_document_artifact_v1_documents_jobs__job_id__artifacts__output_format__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "output_format",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OutputFormat"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "정본 산출물 다운로드 (RFC 9111 불변 캐시 + 강한 SHA-256 ETag / 304)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/jobs/{job_id}/redrive": {
+      "post": {
+        "description": "`dead_letter` 작업을 `queued`로 재투입한다. `If-Match`가 오래된 ETag이면 412 Precondition Failed를 반환한다.",
+        "operationId": "redrive_dead_letter_job_v1_documents_jobs__job_id__redrive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "실패 격리 대기열 작업 수동 재투입 (관리자 권한 + If-Match 업데이트 손실 방지)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/v1/documents/jobs/{job_id}/repro-bundle": {
+      "get": {
+        "description": "실패한 작업의 repro_bundle.tar.gz를 다운로드한다.",
+        "operationId": "download_repro_bundle_v1_documents_jobs__job_id__repro_bundle_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "코어 팀 전달용 실패 재현 번들(.tar.gz) 다운로드",
+        "tags": [
+          "documents"
+        ]
+      }
+    }
+  }
+}
