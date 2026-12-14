@@ -57,7 +57,7 @@ media-orchestrator/
 ├── worker-document/    # Celery 워커, 하위 프로세스 격리, 지수 백오프 재시도, 실패 재현 번들 생성
 ├── worker-image/       # [예약] 향후 이미지 도메인 워커 확장 슬롯
 ├── frontend/           # React 19 · TypeScript · Vite PDF 전용 업로드·미리보기 웹 화면
-├── scripts/            # Infracost 월 비용 상한 검사(cost_guard.py) 등 운영 보조 스크립트
+├── scripts/            # Infracost 월 비용 상한 가드(cost_guard.py) · Google Cloud 실시간 단가/원가 조회(live_pricing.py)
 ├── tests/              # L2 아키텍처 피트니스(Python판 ArchUnit), L4 계약, L5 통합, L6 E2E, 동시성 테스트
 ├── benchmarks/k6/      # 대량 문서 처리 지연·처리량 k6 부하 테스트 스크립트
 ├── deploy/
@@ -119,7 +119,7 @@ make down
 - **3계층 월 10달러 비용 게이트**:
   1. Cloud Run 물리 상한(`min_instance_count=0`, `max_instance_count=1`, `cpu=1`, `memory=1Gi`, `cpu_idle=true`) — 유휴 시 컴퓨팅 비용 0원
   2. Google Cloud Billing Budget `14,000 KRW`(약 10달러, 50/80/100% 실지출 · 100% 예측 경보)
-  3. Pull Request `Infracost` 월간 상한 `$10 USD`
+  3. Pull Request `Infracost` 월간 상한 `$10 USD` + `make pricing` 실시간 Google Cloud Billing Catalog 서울 리전 단가 및 문서당 단위 원가 시뮬레이션
 - **인프라 및 공급망**: 원격 버전 관리 Terraform 상태(`gs://media-orchestrator-coralstay-tfstate`), GitHub Actions OpenID Connect 무키 인증, `Trivy 0-CVE` 게이트, `CycloneDX` 소프트웨어 자재 명세서, `SLSA v1.0` 빌드 출처 증명, `Dependabot` 주간 패치
 
 ```bash

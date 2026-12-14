@@ -11,7 +11,7 @@ PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost sonar-up sonar-down frontend-test frontend-build
+.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost pricing sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -101,6 +101,9 @@ cost: ## Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행 (v0.10 
 		infracost breakdown --config-file=infracost.yml --format=json --out-file="$$REPORT"; \
 	fi && \
 	python3 scripts/cost_guard.py "$$REPORT" --max-monthly-usd 10.0
+
+pricing: ## Google Cloud Billing Catalog 서울 리전 실시간 단가 조회 및 문서당 단위 원가 시뮬레이션
+	python3 scripts/live_pricing.py --region asia-northeast3 --include-infracost
 
 sonar-up: ## 로컬 SonarQube Community 서버 기동 (http://127.0.0.1:9002)
 	docker compose -f deploy/sonar/compose.yaml up -d
