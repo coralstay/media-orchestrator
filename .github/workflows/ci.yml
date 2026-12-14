@@ -31,6 +31,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
+          version: "0.12.9"
           python-version: "3.14"
           enable-cache: true
 
@@ -90,6 +91,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
+          version: "0.12.9"
           python-version: "3.14"
           enable-cache: true
 
@@ -137,6 +139,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
         with:
+          version: "0.12.9"
           python-version: "3.14"
           enable-cache: true
 

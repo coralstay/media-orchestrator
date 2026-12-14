@@ -83,6 +83,9 @@ def test_all_expected_workflows_enforce_runner_timeout_concurrency_permissions_a
 
         for step in _iter_all_steps(wf):
             uses = str(step.get("uses") or "")
+            if uses.startswith("astral-sh/setup-uv@"):
+                step_with = step.get("with") or {}
+                assert step_with.get("version"), f"{name}: astral-sh/setup-uv는 raw.githubusercontent.com 조회 장애를 막기 위해 version을 고정해야 합니다."
             for prefix, expected in PINNED_ACTION_VERSIONS.items():
                 if uses.startswith(f"{prefix}@"):
                     assert uses == expected, f"{name}: {uses} 대신 고정 패치 버전 {expected}를 사용해야 합니다."
