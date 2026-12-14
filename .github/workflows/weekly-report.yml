@@ -1,0 +1,122 @@
+# ---
+# title: weekly-report
+# description: 매주 월요일 오전 09:00 KST(00:00 UTC)에 기계 생성 실측 검증 리포트를 재생성하고 변경 시 PR을 여는 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: weekly-report
+
+on:
+  schedule:
+    # 매주 월요일 00:00 UTC = 09:00 Asia/Seoul (dependabot.yml과 동일 주기)
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "리포트 생성·SHA-256 검증·아티팩트 업로드만 실행하고 PR은 생략"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: weekly-report-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate-weekly-report:
+    name: Weekly Machine-Generated Verification Report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install locked Python dependencies
+        run: uv sync --frozen --extra backend --extra dev
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies for Vitest report
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: "1.16.0"
+          terraform_wrapper: false
+
+      - name: Install SHA-256 verified CLI tools (gitleaks, trivy, kubeconform, actionlint)
+        run: |
+          BIN_DIR="$RUNNER_TEMP/report-bin"
+          mkdir -p "$BIN_DIR"
+          install_tar() {
+            url="$1"; sha="$2"; bin_name="$3"
+            archive="$RUNNER_TEMP/${bin_name}.tar.gz"
+            curl -fsSL "$url" -o "$archive"
+            echo "${sha}  ${archive}" | sha256sum -c -
+            tar -xzf "$archive" -C "$BIN_DIR" "$bin_name"
+            chmod +x "$BIN_DIR/$bin_name"
+          }
+          install_tar "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" \
+            "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" "gitleaks"
+          install_tar "https://github.com/aquasecurity/trivy/releases/download/v0.74.0/trivy_0.74.0_Linux-64bit.tar.gz" \
+            "2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a" "trivy"
+          install_tar "https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz" \
+            "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883" "kubeconform"
+          install_tar "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
+            "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8" "actionlint"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Generate weekly machine verification reports & verify SHA-256
+        run: |
+          .venv/bin/python scripts/generate_verification_reports.py \
+            --preserve-missing \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+          .venv/bin/python scripts/generate_verification_reports.py --check
+
+      - name: Upload weekly verification reports artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: weekly-verification-reports
+          path: docs/reports/
+
+      - name: Open or update weekly verification report Pull Request
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet docs/reports/ && [ -z "$(git ls-files --others --exclude-standard docs/reports/)" ]; then
+            echo "No report changes detected."
+            exit 0
+          fi
+          BRANCH="chore/weekly-verification-report"
+          DATE_TAG="$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add docs/reports/
+          git commit -m "chore(reports): 주간 기계 생성 실측 검증 리포트 갱신 (${DATE_TAG})"
+          git push --force origin "$BRANCH"
+          EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$EXISTING" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})" \
+              --body "매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\` 및 원시 파일 \`SHA-256\`)입니다."
+          fi

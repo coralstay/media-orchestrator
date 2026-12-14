@@ -155,3 +155,32 @@ def test_ci_summary_and_cost_guardrails_formatter(tmp_path: Path) -> None:
     assert "70/70" in summary_md
     assert "85.83%" in summary_md
     assert "$10 오프라인 비용 가드레일 통과" in format_metrics_summary("cost_guardrails", {"exit_code": 0})
+
+
+@pytest.mark.unit
+def test_preserve_missing_keeps_valid_sha256_entries_and_drops_tampered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import scripts.generate_verification_reports as mod
+
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    out_dir = tmp_path / "docs" / "reports"
+    raw_dir = out_dir / "raw"
+    raw_dir.mkdir(parents=True)
+    valid_raw = raw_dir / "source-header.json"
+    valid_raw.write_text('{"exit_code": 0}\n', encoding="utf-8")
+    tampered_raw = raw_dir / "mutation.json"
+    tampered_raw.write_text("{}\n", encoding="utf-8")
+
+    (out_dir / "summary.json").write_text(
+        json.dumps(
+            {
+                "tools": [
+                    {"id": "source_header", "raw_file": "docs/reports/raw/source-header.json", "sha256": mod.sha256_file(valid_raw)},
+                    {"id": "mutation_l8", "raw_file": "docs/reports/raw/mutation.json", "sha256": "bad_hash"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    merged = mod._merge_preserved_tools(out_dir, [{"id": "ruff", "raw_file": "docs/reports/raw/ruff.json", "sha256": "x"}])
+    ids = [t["id"] for t in merged]
+    assert ids == ["ruff", "source_header"]

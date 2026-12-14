@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "git_commit_sha": "ea0a75efb50d8bbe73ae3e2f17ff58ad19b2cd02",
-  "generated_at_utc": "2026-12-14T01:55:21Z",
+  "git_commit_sha": "2ab1168d133366e5a5ad573bb5ff7c7afaed6bb4",
+  "generated_at_utc": "2026-12-14T02:05:33Z",
   "overall_status": "PASS",
   "passed_tools": 12,
   "total_tools": 12,
@@ -13,16 +13,16 @@
       "command": "pytest -m 'unit or arch or slice or contract' --junitxml=docs/reports/raw/pytest-l1-l4.junit.xml --cov=<5개 패키지> --cov-branch --cov-report=json:docs/reports/raw/coverage.json --cov-fail-under=80",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 6.592,
+      "elapsed_s": 6.576,
       "raw_file": "docs/reports/raw/pytest-l1-l4.junit.xml",
-      "sha256": "115c757c8d4bc6a2341af7147bedc0b14a997af7897eb3498c083da68700873f",
+      "sha256": "12fc2311dfa1b346b385a45380cfa436f12bbfd07154b6d34ca5776094969c1b",
       "metrics": {
-        "tests": 71,
-        "passed": 71,
+        "tests": 72,
+        "passed": 72,
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "duration_s": 5.832
+        "duration_s": 5.867
       }
     },
     {
@@ -32,9 +32,9 @@
       "command": "pytest -m 'unit or arch or slice or contract' --junitxml=docs/reports/raw/pytest-l1-l4.junit.xml --cov=<5개 패키지> --cov-branch --cov-report=json:docs/reports/raw/coverage.json --cov-fail-under=80",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 6.592,
+      "elapsed_s": 6.576,
       "raw_file": "docs/reports/raw/coverage.json",
-      "sha256": "bd336419eb0c411383e30549a997b3bd26998f2cb27520bdde674b42edc4f968",
+      "sha256": "27cd9d102433436186a2c86a132dfd44507da8f9864f063f19ac7d209579ead2",
       "metrics": {
         "statements": 5387,
         "covered_lines": 4747,
@@ -52,9 +52,9 @@
       "command": "python mut-audit.py document-core/src/document_core/ingestion/preflight.py --test-cmd '-m pytest -q document-core/tests/test_preflight_and_security.py' --min-score 75 --json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 22.678,
+      "elapsed_s": 23.636,
       "raw_file": "docs/reports/raw/mutation-preflight.json",
-      "sha256": "85f0cb4e920ed09d76a0cb6b306a68a6b82e1356a628231a5d929935c5fca491",
+      "sha256": "f43b78e66bfbc1bfe3e63316a77982ec2977ee5bc0118f52bff746e5e5008792",
       "metrics": {
         "target": "document-core/src/document_core/ingestion/preflight.py",
         "total_mutants": 16,
@@ -71,7 +71,7 @@
       "command": "ruff check --output-format=json <전체 파이썬 패키지>",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.045,
+      "elapsed_s": 0.067,
       "raw_file": "docs/reports/raw/ruff.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -86,7 +86,7 @@
       "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.6,
+      "elapsed_s": 0.61,
       "raw_file": "docs/reports/raw/gitleaks.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -100,9 +100,9 @@
       "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 2.297,
+      "elapsed_s": 2.502,
       "raw_file": "docs/reports/raw/trivy-config.json",
-      "sha256": "fced799a46d9e0e3cb817fc8f0c522c176aed5186fe41829a390e61f2476c8cc",
+      "sha256": "e3a498432a6678ae33a5e830d76bcd96e3780f7bcc9d1622fbf7ad782b65a9fd",
       "metrics": {
         "passed_checks": 186,
         "critical": 0,
@@ -118,9 +118,9 @@
       "command": "kubeconform -strict -verbose -summary -output json -skip Kustomization deploy/k8s",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.256,
+      "elapsed_s": 0.232,
       "raw_file": "docs/reports/raw/kubeconform.json",
-      "sha256": "9bd73d2d8dc7017ca427613fd6e4e1b7c506c1664a85990ec1fdbd63eae26a1e",
+      "sha256": "b2f37eff3cfc6461410358dad1c101919a28b544f778009ed21b204d18a24ad1",
       "metrics": {
         "resources": 9,
         "valid": 8,
@@ -135,9 +135,9 @@
       "command": "terraform -chdir=deploy/gcp test -json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.489,
+      "elapsed_s": 0.563,
       "raw_file": "docs/reports/raw/terraform-test.jsonl",
-      "sha256": "84e32bbf284c7ded1b614ec5638da1cd9a93cebf8108dde252720bf826773e1c",
+      "sha256": "bd3f4b19cc250e96abddf69ee2225f1fff1db61be96b0b58ffe3cb073c143ca3",
       "metrics": {
         "passed": 4,
         "failed": 0,
@@ -151,7 +151,7 @@
       "command": "python3 deploy/gcp/check_cost_guardrails.py",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.061,
+      "elapsed_s": 0.064,
       "raw_file": "docs/reports/raw/cost-guardrails.json",
       "sha256": "ee23a3f5805638dff70cfc9b87b292f6c053683c6aebbed782514cd12d689627",
       "metrics": {
@@ -166,7 +166,7 @@
       "command": "actionlint -format '{{json .}}'",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.175,
+      "elapsed_s": 0.244,
       "raw_file": "docs/reports/raw/actionlint.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -180,7 +180,7 @@
       "command": "source-header lint --strict .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.357,
+      "elapsed_s": 0.385,
       "raw_file": "docs/reports/raw/source-header.json",
       "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
       "metrics": {
@@ -194,9 +194,9 @@
       "command": "cd frontend && npx vitest run --reporter=json --outputFile=../docs/reports/raw/frontend-vitest.json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 1.395,
+      "elapsed_s": 1.53,
       "raw_file": "docs/reports/raw/frontend-vitest.json",
-      "sha256": "26861d3bf557932b7e4073e14be0585831298970005e772bea02f04c40a8d9b4",
+      "sha256": "4dd98638e9b61b84cfd06b4a627a3df1980732ecee52c498eb86132f422a7fc3",
       "metrics": {
         "tests": 9,
         "passed": 9,

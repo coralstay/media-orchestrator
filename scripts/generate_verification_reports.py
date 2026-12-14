@@ -725,7 +725,29 @@ def verify_existing_reports(out_dir: Path) -> int:
     return 0
 
 
-def generate_all(out_dir: Path, *, step_summary: Path | None = None) -> int:
+def _merge_preserved_tools(out_dir: Path, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """이전 summary.json에서 이번 실행에 도구가 없어 건너뛴 항목 중 원시 파일 SHA-256이 유효한 항목을 보존한다."""
+    summary_path = out_dir / "summary.json"
+    if not summary_path.is_file():
+        return tools
+    prev = json.loads(summary_path.read_text(encoding="utf-8"))
+    fresh_ids = {t["id"] for t in tools}
+    preserved: list[dict[str, Any]] = []
+    for item in prev.get("tools") or []:
+        if item.get("id") in fresh_ids:
+            continue
+        raw_path = REPO_ROOT / str(item.get("raw_file") or "")
+        if raw_path.is_file() and sha256_file(raw_path) == item.get("sha256"):
+            preserved.append(item)
+    return [*tools, *preserved]
+
+
+def generate_all(
+    out_dir: Path,
+    *,
+    step_summary: Path | None = None,
+    preserve_missing: bool = False,
+) -> int:
     """사용 가능한 모든 검증 도구를 실행해 원시 파일·요약 JSON·마크다운 리포트를 생성한다."""
     raw_dir = out_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -745,6 +767,8 @@ def generate_all(out_dir: Path, *, step_summary: Path | None = None) -> int:
     tools: list[dict[str, Any]] = []
     for run_fn in collectors:
         tools.extend(entry for entry in run_fn() if entry is not None)
+    if preserve_missing:
+        tools = _merge_preserved_tools(out_dir, tools)
 
     passed_count = sum(1 for t in tools if t["status"] == "PASS")
     overall = "PASS" if passed_count == len(tools) and tools else "FAIL"
@@ -794,6 +818,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--junit", type=Path, default=None, help="--ci-summary용 JUnit XML 경로")
     parser.add_argument("--coverage", type=Path, default=None, help="--ci-summary용 coverage.py JSON 경로")
     parser.add_argument("--step-summary", type=Path, default=None, help="GitHub Actions Step Summary 출력 경로")
+    parser.add_argument(
+        "--preserve-missing",
+        action="store_true",
+        help="CI 러너에 없는 로컬 전용 도구(mut-audit·source-header 등)의 기존 SHA-256 검증 항목을 보존",
+    )
     args = parser.parse_args(argv)
     if args.ci_summary:
         md = render_ci_summary(junit_path=args.junit, coverage_path=args.coverage)
@@ -804,7 +833,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.check:
         return verify_existing_reports(args.out_dir)
-    return generate_all(args.out_dir, step_summary=args.step_summary)
+    return generate_all(args.out_dir, step_summary=args.step_summary, preserve_missing=args.preserve_missing)
 
 
 if __name__ == "__main__":

@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a27242-ea63-7514-a055-2a929982563d",
-  "CreatedAt": "2026-12-14T10:55:17.731335+09:00",
-  "ArtifactID": "sha256:d5269b041fbf4db65155204bd4df86f09550e0f0ece61faf7f40d7ad9b9839e9",
+  "ReportID": "01a2724c-3fc3-72a7-b695-9607d3cb477c",
+  "CreatedAt": "2026-12-14T11:05:29.411176+09:00",
+  "ArtifactID": "sha256:0774318384dfa828831afb2b45296641381b780bd9c96459b0f5ab374b135447",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/media-orchestrator.git",
     "Branch": "main",
-    "Commit": "ea0a75efb50d8bbe73ae3e2f17ff58ad19b2cd02",
-    "CommitMsg": "feat(pricing): Google Cloud Billing Catalog 서울 실시간 단가 조회 및 문서당 단위 원가 시뮬레이터 추가",
+    "Commit": "2ab1168d133366e5a5ad573bb5ff7c7afaed6bb4",
+    "CommitMsg": "ci(unify): 오프라인 비용 가드레일·Infracost 듀얼 모드·액션 패치 고정 및 12종 기계 리포트 통일",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },

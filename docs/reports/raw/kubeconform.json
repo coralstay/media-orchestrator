@@ -17,14 +17,6 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/configmap.yaml",
-      "kind": "ConfigMap",
-      "name": "media-orchestrator-config",
-      "version": "v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
       "filename": "deploy/k8s/namespace.yaml",
       "kind": "Namespace",
       "name": "media-orchestrator",
@@ -33,9 +25,9 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/services.yaml",
-      "kind": "Service",
-      "name": "media-orchestrator-gateway",
+      "filename": "deploy/k8s/configmap.yaml",
+      "kind": "ConfigMap",
+      "name": "media-orchestrator-config",
       "version": "v1",
       "status": "statusValid",
       "msg": ""
@@ -50,9 +42,9 @@
     },
     {
       "filename": "deploy/k8s/services.yaml",
-      "kind": "NetworkPolicy",
-      "name": "gateway-ingress-only",
-      "version": "networking.k8s.io/v1",
+      "kind": "Service",
+      "name": "media-orchestrator-gateway",
+      "version": "v1",
       "status": "statusValid",
       "msg": ""
     },
@@ -61,6 +53,14 @@
       "kind": "Deployment",
       "name": "media-orchestrator-gateway",
       "version": "apps/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/services.yaml",
+      "kind": "NetworkPolicy",
+      "name": "gateway-ingress-only",
+      "version": "networking.k8s.io/v1",
       "status": "statusValid",
       "msg": ""
     },
