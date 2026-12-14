@@ -95,12 +95,17 @@ jobs:
 
       - name: Deploy Cloud Run Gateway with Automatic Rollback on Acceptance Failure
         run: |
-          PREV_REV="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.latestReadyRevisionName)' || true)"
+          PREV_REV="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.traffic[0].revisionName)' || true)"
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
             --project="${GCP_PROJECT_ID}" \
             --image="${DEPLOY_IMAGE}" \
             --region="${GCP_REGION}" \
             --platform=managed \
+            --quiet
+          gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --to-latest \
             --quiet
           SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
           CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
