@@ -25,9 +25,45 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
+  detect-deploy-changes:
+    name: Detect Runtime & Deploy Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      deploy_needed: ${{ steps.filter.outputs.deploy_needed }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Determine whether Cloud Run redeploy is required
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "${BEFORE_SHA}..${HEAD_SHA}" -- \
+            Dockerfile pyproject.toml uv.lock \
+            contracts document-core platform gateway-fastapi worker-document frontend \
+            deploy/onprem deploy/gcp .github/workflows/deploy.yml | grep -q .; then
+            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_needed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::런타임·앱·컨테이너 변경이 없으므로 Cloud Run 프로덕션 재배포를 건너뜁니다(CI는 전체 실행됨)."
+          fi
+
   deploy-gcp:
-    needs: ci
-    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    needs: [ci, detect-deploy-changes]
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != '' && (github.event_name == 'workflow_dispatch' || needs.detect-deploy-changes.outputs.deploy_needed == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

@@ -5,18 +5,157 @@
   "verdict": "PASS",
   "min_score_percent": 75.0,
   "target_files": [
-    "document-core/src/document_core/ingestion/preflight.py"
+    "document-core/src/document_core/ingestion/preflight.py",
+    "document-core/src/document_core/pipeline/portable_markdown.py",
+    "document-core/src/document_core/shared/text_normalization.py"
   ],
-  "baseline_duration_seconds": 0.441,
+  "baseline_duration_seconds": 1.153,
   "summary": {
-    "total_candidates": 16,
-    "killed": 16,
+    "total_candidates": 122,
+    "killed": 105,
     "timeout": 0,
-    "survived": 0,
+    "survived": 17,
     "equivalent": 0,
     "uncovered_skip": 0,
     "error": 0,
-    "mutation_score_percent": 100.0
+    "mutation_score_percent": 86.07
   },
-  "survivors": []
+  "survivors": [
+    {
+      "mutant_id": "portable_markdown:105:14",
+      "file_path": "document-core/src/document_core/pipeline/portable_markdown.py",
+      "line_number": 105,
+      "operator": "BoundaryConstant",
+      "description": "4 -> 5",
+      "diff": "end_idx = text.find('\\n---\\n', 4)  ==>  end_idx = text.find('\\n---\\n', 5)"
+    },
+    {
+      "mutant_id": "portable_markdown:105:15",
+      "file_path": "document-core/src/document_core/pipeline/portable_markdown.py",
+      "line_number": 105,
+      "operator": "BoundaryConstant",
+      "description": "4 -> 3",
+      "diff": "end_idx = text.find('\\n---\\n', 4)  ==>  end_idx = text.find('\\n---\\n', 3)"
+    },
+    {
+      "mutant_id": "portable_markdown:108:21",
+      "file_path": "document-core/src/document_core/pipeline/portable_markdown.py",
+      "line_number": 108,
+      "operator": "BoundaryConstant",
+      "description": "4 -> 3",
+      "diff": "raw_yaml = text[4:end_idx]  ==>  raw_yaml = text[3:end_idx]"
+    },
+    {
+      "mutant_id": "portable_markdown:109:23",
+      "file_path": "document-core/src/document_core/pipeline/portable_markdown.py",
+      "line_number": 109,
+      "operator": "BoundaryConstant",
+      "description": "5 -> 4",
+      "diff": "body = text[end_idx + 5:]  ==>  body = text[end_idx + 4:]"
+    },
+    {
+      "mutant_id": "portable_markdown:121:29",
+      "file_path": "document-core/src/document_core/pipeline/portable_markdown.py",
+      "line_number": 121,
+      "operator": "BooleanOp",
+      "description": "or -> and",
+      "diff": "if fm_error is not None or frontmatter is None:  ==>  if fm_error is not None and frontmatter is None:"
+    },
+    {
+      "mutant_id": "text_normalization:60:21",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 60,
+      "operator": "ComparisonOp",
+      "description": "Lt -> LtE",
+      "diff": "if len(non_empty) < 2 or not re.match('^\\\\s*0?1[ \\\\t]+\\\\S', non_empty[0]):  ==>  if len(non_empty) <= 2 or not re.match('^\\\\s*0?1[ \\\\t]+\\\\S', non_empty[0]):"
+    },
+    {
+      "mutant_id": "text_normalization:60:22",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 60,
+      "operator": "BoundaryConstant",
+      "description": "2 -> 3",
+      "diff": "if len(non_empty) < 2 or not re.match('^\\\\s*0?1[ \\\\t]+\\\\S', non_empty[0]):  ==>  if len(non_empty) < 3 or not re.match('^\\\\s*0?1[ \\\\t]+\\\\S', non_empty[0]):"
+    },
+    {
+      "mutant_id": "text_normalization:60:23",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 60,
+      "operator": "BoundaryConstant",
+      "description": "2 -> 1",
+      "diff": "if len(non_empty) < 2 or not re.match('^\\\\s*0?1[ \\\\t]+\\\\S', non_empty[0]):  ==>  if len(non_empty) < 1 or not re.match('^\\\\s*0?1[ \\\\t]+\\\\S', non_empty[0]):"
+    },
+    {
+      "mutant_id": "text_normalization:63:31",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 63,
+      "operator": "ComparisonOp",
+      "description": "GtE -> Gt",
+      "diff": "return matches >= max(2, int(len(non_empty) * 0.7))  ==>  return matches > max(2, int(len(non_empty) * 0.7))"
+    },
+    {
+      "mutant_id": "text_normalization:63:32",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 63,
+      "operator": "BoundaryConstant",
+      "description": "2 -> 3",
+      "diff": "return matches >= max(2, int(len(non_empty) * 0.7))  ==>  return matches >= max(3, int(len(non_empty) * 0.7))"
+    },
+    {
+      "mutant_id": "text_normalization:63:33",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 63,
+      "operator": "BoundaryConstant",
+      "description": "2 -> 1",
+      "diff": "return matches >= max(2, int(len(non_empty) * 0.7))  ==>  return matches >= max(1, int(len(non_empty) * 0.7))"
+    },
+    {
+      "mutant_id": "text_normalization:73:36",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 73,
+      "operator": "BoundaryConstant",
+      "description": "1 -> 2",
+      "diff": "pipe_matches = sum((1 for line in non_empty if _CODE_PIPE_LINE_NUM_RE.match(line)))  ==>  pipe_matches = sum((2 for line in non_empty if _CODE_PIPE_LINE_NUM_RE.match(line)))"
+    },
+    {
+      "mutant_id": "text_normalization:74:40",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 74,
+      "operator": "BoundaryConstant",
+      "description": "2 -> 1",
+      "diff": "use_pipe = pipe_matches >= max(2, int(len(non_empty) * 0.7))  ==>  use_pipe = pipe_matches >= max(1, int(len(non_empty) * 0.7))"
+    },
+    {
+      "mutant_id": "text_normalization:81:44",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 81,
+      "operator": "BoundaryConstant",
+      "description": "1 -> 2",
+      "diff": "processed = _CODE_PIPE_LINE_NUM_RE.sub('', processed, count=1)  ==>  processed = _CODE_PIPE_LINE_NUM_RE.sub('', processed, count=2)"
+    },
+    {
+      "mutant_id": "text_normalization:81:45",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 81,
+      "operator": "BoundaryConstant",
+      "description": "1 -> 0",
+      "diff": "processed = _CODE_PIPE_LINE_NUM_RE.sub('', processed, count=1)  ==>  processed = _CODE_PIPE_LINE_NUM_RE.sub('', processed, count=0)"
+    },
+    {
+      "mutant_id": "text_normalization:83:47",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 83,
+      "operator": "BoundaryConstant",
+      "description": "1 -> 2",
+      "diff": "processed = _CODE_SPACE_LINE_NUM_RE.sub('', processed, count=1)  ==>  processed = _CODE_SPACE_LINE_NUM_RE.sub('', processed, count=2)"
+    },
+    {
+      "mutant_id": "text_normalization:83:48",
+      "file_path": "document-core/src/document_core/shared/text_normalization.py",
+      "line_number": 83,
+      "operator": "BoundaryConstant",
+      "description": "1 -> 0",
+      "diff": "processed = _CODE_SPACE_LINE_NUM_RE.sub('', processed, count=1)  ==>  processed = _CODE_SPACE_LINE_NUM_RE.sub('', processed, count=0)"
+    }
+  ]
 }

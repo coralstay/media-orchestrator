@@ -1,0 +1,74 @@
+# ---
+# title: k8s_networkpolicy
+# description: 게이트웨이·워커 파드의 최소 권한 Ingress/Egress 트래픽을 강제하는 Kubernetes NetworkPolicy
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: media-orchestrator-gateway-netpol
+  namespace: media-orchestrator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: media-orchestrator-gateway
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 5672
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: media-orchestrator-worker-netpol
+  namespace: media-orchestrator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: media-orchestrator-worker
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 9100
+  egress:
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 5672
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 9000

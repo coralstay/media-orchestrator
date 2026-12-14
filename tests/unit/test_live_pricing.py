@@ -151,3 +151,14 @@ def test_empty_quotes_and_zero_documents_guard() -> None:
     assert report.effective_cost_per_document_usd == 0.0
     assert report.marginal_cost_per_document_usd == 0.0
     assert report.max_documents_within_budget == 0
+
+
+@pytest.mark.unit
+def test_infracost_cache_ownership_rejects_foreign_repository() -> None:
+    from scripts.live_pricing import is_matching_infracost_summary
+
+    own_cache = {"project_details": [{"name": "gcp-document-backend", "path": "deploy/gcp", "monthly_cost": "0.78"}]}
+    foreign_cache = {"project_details": [{"name": "settlebook-gcp-prod", "path": "infra/terraform", "monthly_cost": "98.67"}]}
+    assert is_matching_infracost_summary(own_cache) is True
+    assert is_matching_infracost_summary(foreign_cache) is False
+    assert is_matching_infracost_summary({}) is False

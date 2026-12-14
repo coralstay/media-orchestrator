@@ -9,14 +9,6 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/secret.example.yaml",
-      "kind": "Secret",
-      "name": "media-orchestrator-secrets",
-      "version": "v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
       "filename": "deploy/k8s/namespace.yaml",
       "kind": "Namespace",
       "name": "media-orchestrator",
@@ -25,17 +17,17 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/configmap.yaml",
-      "kind": "ConfigMap",
-      "name": "media-orchestrator-config",
+      "filename": "deploy/k8s/secret.example.yaml",
+      "kind": "Secret",
+      "name": "media-orchestrator-secrets",
       "version": "v1",
       "status": "statusValid",
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/services.yaml",
-      "kind": "Service",
-      "name": "media-orchestrator-worker-metrics",
+      "filename": "deploy/k8s/configmap.yaml",
+      "kind": "ConfigMap",
+      "name": "media-orchestrator-config",
       "version": "v1",
       "status": "statusValid",
       "msg": ""
@@ -58,6 +50,30 @@
     },
     {
       "filename": "deploy/k8s/services.yaml",
+      "kind": "Service",
+      "name": "media-orchestrator-worker-metrics",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/networkpolicy.yaml",
+      "kind": "NetworkPolicy",
+      "name": "media-orchestrator-gateway-netpol",
+      "version": "networking.k8s.io/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/networkpolicy.yaml",
+      "kind": "NetworkPolicy",
+      "name": "media-orchestrator-worker-netpol",
+      "version": "networking.k8s.io/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/services.yaml",
       "kind": "NetworkPolicy",
       "name": "gateway-ingress-only",
       "version": "networking.k8s.io/v1",
@@ -74,7 +90,7 @@
     }
   ],
   "summary": {
-    "valid": 8,
+    "valid": 10,
     "invalid": 0,
     "errors": 0,
     "skipped": 1

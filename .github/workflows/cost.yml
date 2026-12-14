@@ -44,7 +44,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - name: Run offline static Terraform cost guardrail check (always enforced)
-        run: python3 deploy/gcp/check_cost_guardrails.py
+        run: |
+          python3 deploy/gcp/check_cost_guardrails.py
+          {
+            echo "### 오프라인 정적 Terraform 비용 가드레일 (\`media-orchestrator\`)"
+            echo ""
+            echo "- 결과: **\`PASS\`** (\`deploy/gcp/check_cost_guardrails.py\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check Infracost credentials availability
         id: auth
@@ -81,6 +87,7 @@ jobs:
           infracost scan --no-color
           infracost inspect --group-by resource --no-color
           infracost inspect --json --no-color > "$RUNNER_TEMP/infracost.json"
+          infracost inspect --group-by resource --json --no-color > "$RUNNER_TEMP/infracost-resources.json"
 
       - uses: infracost/actions/setup@v3
         if: steps.auth.outputs.mode == 'v1'
@@ -92,6 +99,36 @@ jobs:
         run: |
           infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
 
+      - name: Guard monthly budget (<= $10 USD) & write Step Summary
+        if: steps.auth.outputs.mode != 'none'
+        run: |
+          RES_ARG=()
+          if [ -f "$RUNNER_TEMP/infracost-resources.json" ]; then
+            RES_ARG=(--resources-json "$RUNNER_TEMP/infracost-resources.json")
+          fi
+          python3 scripts/cost_guard.py "$RUNNER_TEMP/infracost.json" \
+            --max-monthly-usd 10.0 \
+            --mode "${{ steps.auth.outputs.mode }}" \
+            --step-summary "$GITHUB_STEP_SUMMARY" \
+            --markdown-out "$RUNNER_TEMP/cost-summary.md" \
+            "${RES_ARG[@]}"
+
+      - name: Comment cost table on PR (v2 idempotent)
+        if: always() && steps.auth.outputs.mode == 'v2' && github.event_name == 'pull_request' && hashFiles(format('{0}/cost-summary.md', runner.temp)) != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          MARKER="<!-- media-orchestrator-infracost-gate -->"
+          EXISTING_ID="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq "[.[] | select(.body | contains(\"${MARKER}\"))][0].id // empty" || true)"
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
+              -F "body=@$RUNNER_TEMP/cost-summary.md" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/cost-summary.md"
+          fi
+
       - name: Comment cost table on PR (v0.10)
         if: steps.auth.outputs.mode == 'v1' && github.event_name == 'pull_request'
         env:
@@ -100,7 +137,3 @@ jobs:
           infracost comment github --path="$RUNNER_TEMP/infracost.json" \
             --repo="$GITHUB_REPOSITORY" --pull-request="${{ github.event.pull_request.number }}" \
             --github-token="$GITHUB_TOKEN" --behavior=update
-
-      - name: Guard monthly budget (<= $10 USD)
-        if: steps.auth.outputs.mode != 'none'
-        run: python3 scripts/cost_guard.py "$RUNNER_TEMP/infracost.json" --max-monthly-usd 10.0

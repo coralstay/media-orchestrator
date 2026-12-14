@@ -66,7 +66,9 @@ jobs:
         with:
           directory: .
           framework: terraform,dockerfile,kubernetes,github_actions
-          soft_fail: true
+          # CKV_GHA_7: 주간 리포트 워크플로의 운영자용 dry_run/mode 입력은 빌드 산출물 변조와 무관한 의도된 파라미터
+          skip_check: CKV_GHA_7
+          soft_fail: false
 
       - name: Trivy IaC & Config Security Gate (fail on HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0

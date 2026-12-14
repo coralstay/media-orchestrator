@@ -154,6 +154,7 @@ def parse_mutation_json(path: Path) -> dict[str, Any]:
     targets = data.get("target_files") or []
     return {
         "target": str(targets[0] if targets else data.get("target") or ""),
+        "target_count": len(targets) if targets else (1 if data.get("target") else 0),
         "total_mutants": int(summary.get("total_candidates", data.get("total", 0))),
         "killed": int(summary.get("killed", data.get("killed", 0))),
         "survived": int(summary.get("survived", data.get("survived", 0))),
@@ -333,7 +334,7 @@ def collect_pytest_and_coverage(raw_dir: Path) -> list[dict[str, Any]]:
 
 
 def collect_mutation(raw_dir: Path) -> dict[str, Any] | None:
-    """L8 AST 변이 테스트(mut-audit.py --json)를 실행한다."""
+    """L8 AST 변이 테스트(mut-audit.py --json, 핵심 코어 3종 모듈)를 실행한다."""
     py_bin = resolve_binary("python", venv_first=True)
     if not py_bin or not MUT_AUDIT_SCRIPT.is_file():
         return None
@@ -342,17 +343,22 @@ def collect_mutation(raw_dir: Path) -> dict[str, Any] | None:
         py_bin,
         str(MUT_AUDIT_SCRIPT),
         "document-core/src/document_core/ingestion/preflight.py",
+        "document-core/src/document_core/pipeline/portable_markdown.py",
+        "document-core/src/document_core/shared/text_normalization.py",
+        "--workers",
+        "4",
         "--python",
         py_bin,
         "--test-cmd",
-        "-m pytest -q document-core/tests/test_preflight_and_security.py",
+        "-m pytest -q document-core/tests/test_preflight_and_security.py document-core/tests/test_portable_markdown.py",
         "--min-score",
         "75",
         "--json",
     ]
     display = (
-        "python mut-audit.py document-core/src/document_core/ingestion/preflight.py "
-        "--test-cmd '-m pytest -q document-core/tests/test_preflight_and_security.py' --min-score 75 --json"
+        "python mut-audit.py preflight.py portable_markdown.py text_normalization.py --workers 4 "
+        "--test-cmd '-m pytest -q document-core/tests/test_preflight_and_security.py document-core/tests/test_portable_markdown.py' "
+        "--min-score 75 --json"
     )
     rc, stdout, _err, elapsed = run_tool(cmd, timeout=240)
     out_path.write_text(stdout.strip() + "\n", encoding="utf-8")
@@ -360,7 +366,7 @@ def collect_mutation(raw_dir: Path) -> dict[str, Any] | None:
     passed = rc == 0 and metrics["score_percent"] >= metrics["min_score_percent"]
     return _make_entry(
         "mutation_l8",
-        "L8 AST 변이 테스트 (preflight.py 보안 경계)",
+        "L8 AST 변이 테스트 (코어 3종: preflight·portable_markdown·text_normalization)",
         "mut-audit.py (AST)",
         display,
         out_path,

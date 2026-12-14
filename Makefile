@@ -59,8 +59,15 @@ test-e2e: ## L6 전체 스택 블랙박스 종단간 테스트 (docker-compose �
 test-nfr: security ## L7 비기능 테스트(보안 감사 + k6 부하 벤치마크)
 	@if command -v k6 >/dev/null 2>&1; then k6 run benchmarks/k6/document_load_test.js; fi
 
-test-mutation: ## L8 핵심 코어 AST 변이 테스트(단언 강도 검증)
-	$(PYTHON) ../dev-tools/engineering-baselines/mut-audit.py document-core/src/document_core/ingestion/preflight.py --python $(PYTHON) --test-cmd "-m pytest -q document-core/tests/test_preflight_and_security.py" --min-score 75 --json
+test-mutation: ## L8 핵심 코어 3종 모듈 AST 변이 테스트(보안·포터블 마크다운·텍스트 정규화)
+	$(PYTHON) ../dev-tools/engineering-baselines/mut-audit.py \
+		document-core/src/document_core/ingestion/preflight.py \
+		document-core/src/document_core/pipeline/portable_markdown.py \
+		document-core/src/document_core/shared/text_normalization.py \
+		--workers 4 \
+		--python $(PYTHON) \
+		--test-cmd "-m pytest -q document-core/tests/test_preflight_and_security.py document-core/tests/test_portable_markdown.py" \
+		--min-score 75 --json
 
 test-coverage: ## L9 줄·분기 커버리지 하한 검증 + SonarQube용 coverage.xml 생성
 	$(PYTEST) -m "unit or arch or slice or contract" --cov=document_core --cov=media_contracts --cov=media_platform --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=80

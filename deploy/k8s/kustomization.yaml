@@ -15,4 +15,5 @@ resources:
   - configmap.yaml
   - gateway-deployment.yaml
   - worker-deployment.yaml
+  - networkpolicy.yaml
   - services.yaml

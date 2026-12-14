@@ -141,6 +141,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          token: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
 
       - name: Download weekly Copilot review artifact
         uses: actions/download-artifact@v8.0.2
@@ -160,13 +161,17 @@ jobs:
 
       - name: Open or update weekly Copilot review Pull Request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          BOT_TOKEN_SET: ${{ secrets.WEEKLY_PR_BOT_TOKEN != '' }}
           REVIEW_FILE: ${{ needs.review.outputs.review_file }}
           REVIEW_RANGE: ${{ needs.review.outputs.review_range }}
         run: |
           if git diff --quiet docs/reviews/ && [ -z "$(git ls-files --others --exclude-standard docs/reviews/)" ]; then
             echo "No weekly Copilot review changes detected."
             exit 0
+          fi
+          if [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::notice::WEEKLY_PR_BOT_TOKEN 미설정 — 기본 GITHUB_TOKEN으로 PR을 생성합니다(pull_request CI 자동 실행에는 WEEKLY_PR_BOT_TOKEN 필요)."
           fi
           BRANCH="chore/weekly-copilot-review"
           DATE_TAG="$(date -u +%Y-%m-%d)"

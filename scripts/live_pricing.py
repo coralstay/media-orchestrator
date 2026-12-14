@@ -26,6 +26,7 @@ import sys
 import urllib.request
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Final
 
 _UTC_TZ: Final[timezone] = timezone(timedelta(0))
@@ -379,12 +380,79 @@ def fetch_all_live_skus(*, project_id: str) -> dict[str, list[dict[str, Any]]]:
     return results
 
 
-def _try_load_infracost_resources() -> list[dict[str, Any]]:
-    infracost_bin = shutil.which("infracost")
+EXPECTED_INFRACOST_PATHS = ("deploy/gcp",)
+EXPECTED_INFRACOST_PROJECT_NAMES = ("gcp-document-backend",)
+
+
+def is_matching_infracost_summary(
+    summary_payload: dict[str, Any],
+    *,
+    expected_paths: tuple[str, ...] = EXPECTED_INFRACOST_PATHS,
+    expected_names: tuple[str, ...] = EXPECTED_INFRACOST_PROJECT_NAMES,
+) -> bool:
+    """Infracost v2 inspect --json 메타데이터가 현재 저장소의 Terraform 프로젝트인지 검증한다."""
+    details = summary_payload.get("project_details")
+    if not isinstance(details, list) or not details:
+        return False
+    for item in details:
+        if not isinstance(item, dict):
+            continue
+        path_val = str(item.get("path") or "").strip().strip("./")
+        name_val = str(item.get("name") or "").strip()
+        if path_val in expected_paths or name_val in expected_names:
+            return True
+    return False
+
+
+def _try_load_infracost_resources(
+    *,
+    infracost_json_path: str | None = None,
+    refresh: bool = False,
+) -> list[dict[str, Any]]:
+    if infracost_json_path:
+        try:
+            parsed = json.loads(Path(infracost_json_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return parsed if isinstance(parsed, list) else []
+
+    repo_root = Path(__file__).resolve().parent.parent
+    unified_bin = Path.home() / "githubs" / "bin" / "infracost"
+    infracost_bin = str(unified_bin) if unified_bin.is_file() else shutil.which("infracost")
     if not infracost_bin:
         return []
+
+    if refresh:
+        subprocess.run(  # noqa: S603
+            [infracost_bin, "scan", "--no-color"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+
+    # 타 저장소 전역 캐시 오염을 차단하기 위해 먼저 inspect --json의 project_details 소유를 검증한다.
+    meta = subprocess.run(  # noqa: S603
+        [infracost_bin, "inspect", "--json", "--no-color"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if meta.returncode != 0 or not meta.stdout.strip():
+        return []
+    try:
+        meta_payload = json.loads(meta.stdout)
+    except ValueError:
+        return []
+    if not isinstance(meta_payload, dict) or not is_matching_infracost_summary(meta_payload):
+        return []
+
     res = subprocess.run(  # noqa: S603
-        [infracost_bin, "inspect", "--group-by", "resource", "--json"],
+        [infracost_bin, "inspect", "--group-by", "resource", "--json", "--no-color"],
+        cwd=str(repo_root),
         capture_output=True,
         text=True,
         timeout=15,
@@ -460,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--avg-pdf-mb", type=float, default=2.0, help="문서 1건당 평균 PDF 크기(MiB)")
     parser.add_argument("--budget-usd", type=float, default=10.0, help="월간 예산 상한(USD)")
     parser.add_argument("--include-infracost", action="store_true", help="로컬 Infracost 캐시 리소스 분해 함께 표시")
+    parser.add_argument("--infracost-json", default=None, help="명시적 Infracost 리소스 분해 JSON 파일 경로")
+    parser.add_argument("--refresh-infracost", action="store_true", help="조회 전 현재 저장소에서 infracost scan을 선행 실행")
     parser.add_argument("--json", action="store_true", dest="as_json", help="기계 판독용 JSON 출력")
     args = parser.parse_args(argv)
 
@@ -476,7 +546,14 @@ def main(argv: list[str] | None = None) -> int:
         monthly_budget_usd=args.budget_usd,
     )
     report = compute_document_unit_economics(quotes, params)
-    infracost_rows = _try_load_infracost_resources() if args.include_infracost else []
+    infracost_rows = (
+        _try_load_infracost_resources(
+            infracost_json_path=args.infracost_json,
+            refresh=args.refresh_infracost,
+        )
+        if (args.include_infracost or args.infracost_json)
+        else []
+    )
 
     if args.as_json:
         out = {

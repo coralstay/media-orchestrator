@@ -14,6 +14,7 @@ data "google_project" "current" {
 }
 
 resource "google_artifact_registry_repository" "app" {
+  # checkov:skip=CKV_GCP_84:Google-managed encryption kept to stay within $10 monthly budget guardrail (Cloud KMS adds fixed monthly cost)
   location      = var.region
   repository_id = local.service_prefix
   description   = "media-orchestrator 불변 컨테이너 이미지 저장소"
@@ -30,6 +31,7 @@ resource "google_artifact_registry_repository" "app" {
 }
 
 resource "google_storage_bucket" "documents" {
+  # checkov:skip=CKV_GCP_62:Cloud Audit Logs used instead of duplicate GCS access-log bucket under $10 monthly budget guardrail
   name                        = "${var.project_id}-${local.service_prefix}-docs"
   location                    = var.region
   storage_class               = "STANDARD"
@@ -166,12 +168,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   display_name                       = "GitHub Actions OIDC Provider"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"             = "assertion.sub"
+    "attribute.repository_owner" = "assertion.repository_owner"
+    "attribute.repository"       = "assertion.repository"
+    "attribute.ref"              = "assertion.ref"
   }
 
-  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
+  attribute_condition = "assertion.repository_owner == '${split("/", var.github_repository)[0]}' && assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

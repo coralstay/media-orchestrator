@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a2724c-3fc3-72a7-b695-9607d3cb477c",
-  "CreatedAt": "2026-12-14T11:05:29.411176+09:00",
-  "ArtifactID": "sha256:0774318384dfa828831afb2b45296641381b780bd9c96459b0f5ab374b135447",
+  "ReportID": "01a27517-08a7-7680-a28c-44f377f9dba8",
+  "CreatedAt": "2026-12-15T00:06:13.543428+09:00",
+  "ArtifactID": "sha256:e7380763735dd033577b2ffdd0caff1b35466d5b2a26cc44e99551b475cc962b",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/media-orchestrator.git",
     "Branch": "main",
-    "Commit": "2ab1168d133366e5a5ad573bb5ff7c7afaed6bb4",
-    "CommitMsg": "ci(unify): 오프라인 비용 가드레일·Infracost 듀얼 모드·액션 패치 고정 및 12종 기계 리포트 통일",
+    "Commit": "e41c4b8e38c7615bb7ba3545aaad23c62e4c9eeb",
+    "CommitMsg": "ci(hardening): 주간 Copilot 리뷰 2단계 권한 분리·버전 고정 및 무중단 후보 배포·Dockerfile uv 통일",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },
@@ -60,6 +60,15 @@
     },
     {
       "Target": "deploy/k8s/namespace.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/k8s/networkpolicy.yaml",
       "Class": "config",
       "Type": "kubernetes",
       "MisconfSummary": {

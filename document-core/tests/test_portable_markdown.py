@@ -118,3 +118,66 @@ def test_portable_markdown_redacts_host_paths_and_detects_violations() -> None:
     raw_leaky = validate_portable_markdown(rendered + "\n경로: /Users/bob/private.pdf\n")
     assert not raw_leaky.valid
     assert any("CWE-200" in v for v in raw_leaky.violations)
+
+
+@pytest.mark.unit
+def test_portable_markdown_edge_boundaries_and_text_normalization() -> None:
+    from document_core.shared.text_normalization import (
+        is_running_header_or_footer,
+        normalize_line_endings,
+        normalize_nfc,
+        strip_code_line_numbers,
+    )
+
+    # 홀수 코드 펜스 자동 닫힘 보정 및 최소 프론트매터·오류 분기 검증
+    odd_fence_doc = _sample_doc("```python\nx = 1")
+    balanced = render_portable_markdown(odd_fence_doc)
+    assert balanced.rstrip().endswith("```")
+    assert validate_portable_markdown(balanced).valid
+
+    no_fm_start = validate_portable_markdown("본문만 있음\n<!-- page:1 -->\n")
+    assert not no_fm_start.valid
+    assert any("시작" in v for v in no_fm_start.violations)
+
+    bad_yaml = validate_portable_markdown("---\n: [broken\n---\n<!-- page:1 -->\n")
+    assert not bad_yaml.valid
+    assert any("파싱 실패" in v for v in bad_yaml.violations)
+
+    list_yaml = validate_portable_markdown("---\n- a\n---\n<!-- page:1 -->\n")
+    assert not list_yaml.valid
+    assert any("키-값 매핑" in v for v in list_yaml.violations)
+
+    minimal_fm = validate_portable_markdown("---\na: 1\n---\n<!-- page:1 -->\n")
+    assert not minimal_fm.valid
+    assert minimal_fm.frontmatter_keys == ("a",)
+    assert minimal_fm.page_anchors == (1,)
+
+    # text_normalization 경계 조건 (러닝 헤더 인덱스·길이·행 번호 제거)
+    assert normalize_nfc(unicodedata.normalize("NFD", "한글")) == "한글"
+    assert normalize_line_endings("a\r\nb\rc") == "a\nb\nc"
+
+    # total_lines=6일 때 허용 인덱스: 0, 1 (상단 2줄) 및 4, 5 (하단 2줄); 중앙 2, 3은 False
+    assert is_running_header_or_footer("12", 0, 6) is True
+    assert is_running_header_or_footer("12", 1, 6) is True
+    assert is_running_header_or_footer("12", 2, 6) is False
+    assert is_running_header_or_footer("12", 3, 6) is False
+    assert is_running_header_or_footer("12", 4, 6) is True
+    assert is_running_header_or_footer("12", 5, 6) is True
+    assert is_running_header_or_footer("   ", 0, 6) is False
+    exact_65 = "PART 1 " + ("A" * 58)
+    assert len(exact_65) == 65
+    assert is_running_header_or_footer(exact_65, 0, 6) is True
+    assert is_running_header_or_footer(exact_65 + "A", 0, 6) is False
+    assert is_running_header_or_footer("일반 본문 문장", 0, 6) is False
+
+    # 코드 행 번호 제거: 빈 문자열 · 파이프 형식 · 공백 번호 형식 · 임계치 미만 보존
+    assert strip_code_line_numbers("   \n\t") == "   \n\t"
+    assert strip_code_line_numbers("1 | x = 1 ❶\n2 | y = 2") == "x = 1\ny = 2"
+    assert strip_code_line_numbers("01 x = 1 ❷\n02 y = 2\n03 z = 3") == "x = 1\ny = 2\nz = 3"
+    # 첫 줄이 01/1로 시작하지 않으면 공백 번호로 오인하지 않음
+    assert strip_code_line_numbers("10 x = 1\n20 y = 2") == "10 x = 1\n20 y = 2"
+    # 단일 줄은 번호 블록으로 제거하지 않음
+    assert strip_code_line_numbers("1 x = 1") == "1 x = 1"
+    # 70% 미만일 때 일반 숫자 코드 보존
+    mixed = "01 a = 1\nprint('x')\nprint('y')\nprint('z')"
+    assert strip_code_line_numbers(mixed) == mixed

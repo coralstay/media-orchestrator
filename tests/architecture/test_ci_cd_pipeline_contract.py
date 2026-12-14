@@ -38,15 +38,17 @@ EXPECTED_WORKFLOWS = {
     "weekly-copilot-review.yml",
 }
 
-PINNED_ACTION_VERSIONS = {
-    "actions/checkout": "actions/checkout@v7.0.1",
-    "actions/setup-node": "actions/setup-node@v7.2.0",
-    "actions/upload-artifact": "actions/upload-artifact@v7.0.2",
-    "actions/download-artifact": "actions/download-artifact@v8.0.2",
-    "hashicorp/setup-terraform": "hashicorp/setup-terraform@v4.0.1",
-    "gitleaks/gitleaks-action": "gitleaks/gitleaks-action@v2.3.9",
-    "aquasecurity/trivy-action": "aquasecurity/trivy-action@v0.36.0",
+PATCH_PINNED_ACTIONS = {
+    "actions/checkout",
+    "actions/setup-node",
+    "actions/upload-artifact",
+    "actions/download-artifact",
+    "hashicorp/setup-terraform",
+    "gitleaks/gitleaks-action",
+    "aquasecurity/trivy-action",
 }
+_PATCH_SEMVER_OR_SHA_RE = re.compile(r"^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$")
+_EXPLICIT_VERSION_OR_SHA_RE = re.compile(r"^(?:v\d+(?:\.\d+\.\d+)?|[0-9a-f]{40})$")
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -68,6 +70,7 @@ def test_all_expected_workflows_enforce_runner_timeout_concurrency_permissions_a
     actual_files = {p.name for p in WORKFLOWS_DIR.glob("*.yml")}
     assert EXPECTED_WORKFLOWS.issubset(actual_files), f"누락된 워크플로: {EXPECTED_WORKFLOWS - actual_files}"
 
+    seen_action_refs: dict[str, set[str]] = {}
     for name in sorted(EXPECTED_WORKFLOWS):
         wf = _load_yaml(WORKFLOWS_DIR / name)
         assert wf.get("permissions"), f"{name}: 최상위 permissions(최소 권한) 누락"
@@ -84,12 +87,20 @@ def test_all_expected_workflows_enforce_runner_timeout_concurrency_permissions_a
 
         for step in _iter_all_steps(wf):
             uses = str(step.get("uses") or "")
+            if not uses or uses.startswith("./"):
+                continue
             if uses.startswith("astral-sh/setup-uv@"):
                 step_with = step.get("with") or {}
                 assert step_with.get("version"), f"{name}: astral-sh/setup-uv는 raw.githubusercontent.com 조회 장애를 막기 위해 version을 고정해야 합니다."
-            for prefix, expected in PINNED_ACTION_VERSIONS.items():
-                if uses.startswith(f"{prefix}@"):
-                    assert uses == expected, f"{name}: {uses} 대신 고정 패치 버전 {expected}를 사용해야 합니다."
+            assert "@" in uses, f"{name}: 액션 버전 참조 누락 ({uses})"
+            action_name, ref = uses.rsplit("@", 1)
+            assert _EXPLICIT_VERSION_OR_SHA_RE.match(ref), f"{name}: 비결정적 참조 금지 ({uses})"
+            if action_name in PATCH_PINNED_ACTIONS:
+                assert _PATCH_SEMVER_OR_SHA_RE.match(ref), f"{name}: 핵심 액션은 정밀 패치 버전(@vX.Y.Z) 또는 40자 SHA로 고정해야 합니다 ({uses})"
+            seen_action_refs.setdefault(action_name, set()).add(ref)
+
+    for action_name, refs in sorted(seen_action_refs.items()):
+        assert len(refs) == 1, f"워크플로 간 액션 버전 불일치({action_name}): {sorted(refs)}"
 
 
 @pytest.mark.arch
@@ -105,13 +116,17 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "sha256sum -c -",
         "scripts/cost_guard.py",
         "--max-monthly-usd 10.0",
+        "$GITHUB_STEP_SUMMARY",
+        "<!-- media-orchestrator-infracost-gate -->",
     ):
         assert required in cost_text, f"cost.yml 필수 가드 누락: {required}"
 
     deploy_text = (WORKFLOWS_DIR / "deploy.yml").read_text(encoding="utf-8")
     deploy_wf = _load_yaml(WORKFLOWS_DIR / "deploy.yml")
     assert deploy_wf["jobs"]["ci"]["uses"] == "./.github/workflows/ci.yml"
-    assert deploy_wf["jobs"]["deploy-gcp"]["needs"] == "ci"
+    deploy_needs = deploy_wf["jobs"]["deploy-gcp"]["needs"]
+    assert "ci" in (deploy_needs if isinstance(deploy_needs, list) else [deploy_needs])
+    assert "detect-deploy-changes" in deploy_wf["jobs"]
     for required in (
         'exit-code: "1"',
         "format: cyclonedx",
@@ -151,6 +166,8 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "--preserve-missing",
         "--check",
         "weekly-verification-reports",
+        "WEEKLY_PR_BOT_TOKEN",
+        "gh pr edit",
     ):
         assert required in weekly_text, f"weekly-report.yml 필수 단계 누락: {required}"
 
@@ -167,6 +184,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "--preserve-missing",
         "--check",
         "weekly-ops-reports",
+        "WEEKLY_PR_BOT_TOKEN",
     ):
         assert required in ops_text, f"weekly-ops-report.yml 필수 단계 누락: {required}"
 
@@ -185,11 +203,12 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "dry_run",
         "COPILOT_GITHUB_TOKEN",
         "@github/copilot@1.0.125",
-        "actions/download-artifact@v8.0.2",
+        "actions/download-artifact@",
         "scripts/weekly_copilot_review.py",
         "--check",
         ":(exclude)docs/reviews/**",
         "weekly-copilot-reviews",
+        "WEEKLY_PR_BOT_TOKEN",
     ):
         assert required in review_text, f"weekly-copilot-review.yml 필수 단계 누락: {required}"
 
@@ -212,3 +231,9 @@ def test_workflow_referenced_scripts_exist_and_dependabot_covers_five_ecosystems
         assert sched.get("interval") == "weekly"
         assert sched.get("day") == "monday"
         assert sched.get("timezone") == "Asia/Seoul"
+
+    # L7 k6 부하 벤치마크 스크립트 실존 및 핵심 임계값 계약 확인
+    k6_script = REPO_ROOT / "benchmarks" / "k6" / "document_load_test.js"
+    assert k6_script.is_file(), "L7 k6 부하 테스트 스크립트가 누락되었습니다."
+    k6_text = k6_script.read_text(encoding="utf-8")
+    assert "thresholds" in k6_text and "/v1/documents" in k6_text

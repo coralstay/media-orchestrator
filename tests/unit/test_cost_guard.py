@@ -61,3 +61,33 @@ def test_cost_guard_passes_under_limit_and_blocks_over_limit(tmp_path: Path) -> 
     with pytest.raises(ValueError):
         evaluate_infracost_report(empty_file, max_monthly_usd=10.0)
     assert main([str(empty_file), "--max-monthly-usd", "10.0"]) == 1
+
+    # Step Summary 및 Pull Request 마크다운 요약 생성 검증
+    res_file = tmp_path / "resources.json"
+    res_file.write_text(
+        json.dumps([{"columns": {"resource": "google_storage_bucket.documents"}, "cost": "0.308", "count": 1}]),
+        encoding="utf-8",
+    )
+    summary_file = tmp_path / "summary.md"
+    md_file = tmp_path / "comment.md"
+    rc = main(
+        [
+            str(v2_file),
+            "--max-monthly-usd",
+            "10.0",
+            "--mode",
+            "v2",
+            "--resources-json",
+            str(res_file),
+            "--step-summary",
+            str(summary_file),
+            "--markdown-out",
+            str(md_file),
+        ]
+    )
+    assert rc == 0
+    comment_text = md_file.read_text(encoding="utf-8")
+    assert "<!-- media-orchestrator-infracost-gate -->" in comment_text
+    assert "$0.78 USD/월" in comment_text
+    assert "google_storage_bucket.documents" in comment_text
+    assert comment_text.strip() in summary_file.read_text(encoding="utf-8")

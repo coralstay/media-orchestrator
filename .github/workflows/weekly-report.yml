@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          token: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
 
       - uses: astral-sh/setup-uv@v7
         with:
@@ -103,14 +104,20 @@ jobs:
       - name: Open or update weekly verification report Pull Request
         if: inputs.dry_run != true
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          BOT_TOKEN_SET: ${{ secrets.WEEKLY_PR_BOT_TOKEN != '' }}
         run: |
           if git diff --quiet docs/reports/ && [ -z "$(git ls-files --others --exclude-standard docs/reports/)" ]; then
             echo "No report changes detected."
             exit 0
           fi
+          if [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::notice::WEEKLY_PR_BOT_TOKEN 미설정 — 기본 GITHUB_TOKEN으로 PR을 생성합니다(pull_request CI 자동 실행에는 WEEKLY_PR_BOT_TOKEN 필요)."
+          fi
           BRANCH="chore/weekly-verification-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
+          PR_TITLE="chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})"
+          PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\` 및 원시 파일 \`SHA-256\`)입니다."
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
@@ -122,6 +129,10 @@ jobs:
             gh pr create \
               --base main \
               --head "$BRANCH" \
-              --title "chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})" \
-              --body "매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\` 및 원시 파일 \`SHA-256\`)입니다."
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          else
+            gh pr edit "$EXISTING" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
           fi
