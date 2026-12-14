@@ -1,9 +1,11 @@
 locals {
   service_prefix = "media-orchestrator"
   common_labels = {
-    app        = "media-orchestrator"
-    domain     = "document"
-    managed_by = "terraform"
+    app         = "media-orchestrator"
+    service     = "media-orchestrator"
+    environment = "prod"
+    domain      = "document"
+    managed_by  = "terraform"
   }
 }
 
@@ -56,6 +58,15 @@ resource "google_storage_bucket" "documents" {
     }
     action {
       type = "Delete"
+    }
+  }
+
+  lifecycle_rule {
+    condition {
+      age = 7
+    }
+    action {
+      type = "AbortIncompleteMultipartUpload"
     }
   }
 }

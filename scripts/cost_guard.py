@@ -21,18 +21,24 @@ from pathlib import Path
 
 
 def evaluate_infracost_report(report_path: Path, *, max_monthly_usd: float) -> tuple[bool, float]:
-    """Infracost JSON 파일의 총 월간 추정 비용을 파싱하고 상한 초과 여부를 반환한다(빈 보고서는 Fail-Closed)."""
+    """Infracost v0.10/v2 JSON 파일의 총 월간 추정 비용을 파싱하고 상한 초과 여부를 반환한다(빈 보고서는 Fail-Closed)."""
     payload = json.loads(report_path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise ValueError("Infracost 보고서 최상위는 JSON 객체여야 합니다.")
     raw_total = payload.get("totalMonthlyCost")
     if raw_total in (None, ""):
-        projects = payload.get("projects") or []
-        if not projects:
-            raise ValueError("Infracost 보고서에 totalMonthlyCost와 projects 항목이 모두 비어 있습니다(Fail-Closed).")
-        total = sum(float((p.get("breakdown") or {}).get("totalMonthlyCost") or 0.0) for p in projects)
-    else:
+        raw_total = payload.get("monthly_cost")
+    if raw_total not in (None, ""):
         total = float(raw_total)
+    else:
+        projects = payload.get("projects")
+        project_details = payload.get("project_details")
+        if isinstance(projects, list) and projects:
+            total = sum(float((p.get("breakdown") or {}).get("totalMonthlyCost") or 0.0) for p in projects)
+        elif isinstance(project_details, list) and project_details:
+            total = sum(float(p.get("monthly_cost") or 0.0) for p in project_details)
+        else:
+            raise ValueError("Infracost 보고서에 유효한 월간 비용 항목이 없습니다(Fail-Closed).")
     return total <= max_monthly_usd, total
 
 

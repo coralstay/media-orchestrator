@@ -54,9 +54,9 @@ run "managed_serverless_defaults" {
     condition = (
       google_storage_bucket.documents.uniform_bucket_level_access == true
       && google_storage_bucket.documents.public_access_prevention == "enforced"
-      && length(google_storage_bucket.documents.lifecycle_rule) == 2
+      && length(google_storage_bucket.documents.lifecycle_rule) == 3
     )
-    error_message = "문서 버킷은 비공개 강제와 현행·구버전 2종 생명주기 삭제 규칙이 있어야 합니다."
+    error_message = "문서 버킷은 비공개 강제와 현행·구버전·미완료 멀티파트 3종 생명주기 규칙이 있어야 합니다."
   }
 
   assert {

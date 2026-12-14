@@ -17,6 +17,7 @@ on:
       - "infracost-usage.yml"
       - "scripts/cost_guard.py"
       - ".github/workflows/cost.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -57,7 +58,7 @@ jobs:
           infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
 
       - name: Comment cost table on PR
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |

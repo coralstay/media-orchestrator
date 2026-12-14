@@ -48,6 +48,13 @@ def test_cost_guard_passes_under_limit_and_blocks_over_limit(tmp_path: Path) -> 
     assert ok is True
     assert total == pytest.approx(6.0)
 
+    # Infracost v2 `inspect --json` 형식(`monthly_cost`) 호환 검증
+    v2_file = tmp_path / "v2.json"
+    v2_file.write_text(json.dumps({"projects": 1, "monthly_cost": "0.7802", "currency": "USD"}), encoding="utf-8")
+    v2_ok, v2_total = evaluate_infracost_report(v2_file, max_monthly_usd=10.0)
+    assert v2_ok is True
+    assert v2_total == pytest.approx(0.7802)
+
     # 빈 보고서는 Fail-Closed로 차단해야 한다.
     empty_file = tmp_path / "empty.json"
     empty_file.write_text(json.dumps({"projects": []}), encoding="utf-8")

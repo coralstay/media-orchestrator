@@ -11,7 +11,7 @@ PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost sonar-up sonar-down frontend-test frontend-build
+.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -65,6 +65,12 @@ test-mutation: ## L8 핵심 코어 AST 변이 테스트(단언 강도 검증)
 test-coverage: ## L9 줄·분기 커버리지 하한 검증 + SonarQube용 coverage.xml 생성
 	$(PYTEST) -m "unit or arch or slice or contract" --cov=document_core --cov=media_contracts --cov=media_platform --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=80
 
+report: ## 각 검증 도구의 네이티브 원시 출력(docs/reports/raw/)과 기계 요약 리포트 자동 생성
+	$(PYTHON) scripts/generate_verification_reports.py
+
+report-check: ## 커밋된 원시 리포트 SHA-256과 VERIFICATION_REPORT.md 1:1 무결성 검증
+	$(PYTHON) scripts/generate_verification_reports.py --check
+
 up: ## 로컬·온프레미스 전체 스택 기동(docker-compose)
 	docker compose up -d --build
 
@@ -86,10 +92,14 @@ gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성·오프라인
 k8s-validate: ## 온프레미스 Kubernetes 매니페스트 스키마 검증(kubeconform)
 	kubeconform -strict -summary -skip Kustomization deploy/k8s
 
-cost: ## Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행
+cost: ## Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행 (v0.10 · v2 자동 호환)
 	@REPORT="$$(mktemp -t media-orchestrator-infracost.XXXXXX.json)"; \
 	trap 'rm -f "$$REPORT"' EXIT; \
-	infracost breakdown --config-file=infracost.yml --format=json --out-file="$$REPORT" && \
+	if infracost scan --help >/dev/null 2>&1; then \
+		infracost scan && infracost inspect --json > "$$REPORT"; \
+	else \
+		infracost breakdown --config-file=infracost.yml --format=json --out-file="$$REPORT"; \
+	fi && \
 	python3 scripts/cost_guard.py "$$REPORT" --max-monthly-usd 10.0
 
 sonar-up: ## 로컬 SonarQube Community 서버 기동 (http://127.0.0.1:9002)
