@@ -1,0 +1,143 @@
+# ---
+# title: weekly-copilot-review
+# description: 매주 월요일 오전 09:30 KST(00:30 UTC)에 지난주 증분 변경분을 GitHub Copilot으로 읽기 전용 코드 리뷰해 docs/reviews/ 파일로 기록하고 풀 리퀘스트를 여는 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: weekly-copilot-review
+
+on:
+  schedule:
+    # 매주 월요일 00:30 UTC = 09:30 Asia/Seoul (weekly-report.yml 09:00 KST와 30분 시차)
+    - cron: "30 0 * * 1"
+  workflow_dispatch:
+    inputs:
+      review_mode:
+        description: "리뷰 범위 모드 (incremental: 직전 리뷰 이후 증분, full-snapshot: 저장소 전체 스냅샷)"
+        required: false
+        default: "incremental"
+        type: choice
+        options:
+          - incremental
+          - full-snapshot
+      base_ref:
+        description: "비교 기준 Git 참조 또는 커밋 해시 (비우면 직전 리뷰 커밋 또는 최근 7일 자동 탐지)"
+        required: false
+        default: ""
+        type: string
+      model:
+        description: "선택적 Copilot 모델 지정 (비우면 기본 모델 사용)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: weekly-copilot-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  weekly-copilot-review:
+    name: Weekly GitHub Copilot Code Review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify COPILOT_GITHUB_TOKEN secret is configured
+        env:
+          COPILOT_TOKEN_PRESENT: ${{ secrets.COPILOT_GITHUB_TOKEN != '' }}
+        run: |
+          if [ "$COPILOT_TOKEN_PRESENT" != "true" ]; then
+            {
+              echo "## 주간 GitHub Copilot 코드 리뷰 실패: 비밀값 미설정"
+              echo ""
+              echo "- 저장소 설정(\`Settings > Secrets and variables > Actions\`)에 \`COPILOT_GITHUB_TOKEN\`을 등록해야 합니다."
+              echo "- 필요한 토큰 권한: 세분화 개인 접근 토큰(Fine-Grained Personal Access Token)의 \`Copilot Requests\` 권한"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::COPILOT_GITHUB_TOKEN 시크릿이 설정되지 않았습니다."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install GitHub Copilot CLI (@github/copilot)
+        run: npm install -g --no-audit --no-fund @github/copilot
+
+      - name: Run read-only weekly Copilot code review and write docs/reviews/
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          REVIEW_MODE: ${{ inputs.review_mode || 'incremental' }}
+          BASE_REF: ${{ inputs.base_ref || '' }}
+          COPILOT_MODEL: ${{ inputs.model || '' }}
+        run: |
+          args=(
+            scripts/weekly_copilot_review.py
+            --mode "$REVIEW_MODE"
+            --license AGPL-3.0-only
+            --step-summary "$GITHUB_STEP_SUMMARY"
+          )
+          if [ -n "$BASE_REF" ]; then
+            args+=(--base-ref "$BASE_REF")
+          fi
+          if [ -n "$COPILOT_MODEL" ]; then
+            args+=(--model "$COPILOT_MODEL")
+          fi
+          python3 "${args[@]}"
+
+      - name: Guard against unexpected modifications outside docs/reviews/
+        run: |
+          git diff --quiet -- . ':(exclude)docs/reviews/**'
+          UNEXPECTED="$(git ls-files --others --exclude-standard -- . ':(exclude)docs/reviews/**')"
+          if [ -n "$UNEXPECTED" ]; then
+            echo "::error::docs/reviews/ 외부에 예기치 않은 파일이 생성되었습니다: $UNEXPECTED"
+            exit 1
+          fi
+
+      - name: Upload weekly Copilot review artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: weekly-copilot-reviews
+          path: docs/reviews/
+          if-no-files-found: ignore
+
+      - name: Open or update weekly Copilot review Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet docs/reviews/ && [ -z "$(git ls-files --others --exclude-standard docs/reviews/)" ]; then
+            echo "No weekly Copilot review changes detected."
+            exit 0
+          fi
+          BRANCH="chore/weekly-copilot-review"
+          DATE_TAG="$(date -u +%Y-%m-%d)"
+          PR_TITLE="chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
+          PR_BODY="매주 월요일 오전 09:30 KST 자동 실행으로 기록된 증분 GitHub Copilot 코드 리뷰(\`docs/reviews/weekly/${DATE_TAG}.md\` 및 \`docs/reviews/LATEST.md\`)입니다."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add docs/reviews/
+          git commit -m "chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
+          git push --force origin "$BRANCH"
+          EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$EXISTING" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          else
+            gh pr edit "$EXISTING" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          fi
