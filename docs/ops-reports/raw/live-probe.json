@@ -4,7 +4,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 101.8,
+      "latency_ms": 8709.3,
       "name": "health",
       "ok": true,
       "security_headers": {
@@ -19,7 +19,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 184.6,
+      "latency_ms": 128.2,
       "name": "readyz",
       "ok": true,
       "security_headers": {},
@@ -30,7 +30,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 143.8,
+      "latency_ms": 179.5,
       "name": "openapi",
       "ok": true,
       "security_headers": {},
@@ -43,7 +43,7 @@
         403,
         405
       ],
-      "latency_ms": 88.4,
+      "latency_ms": 131.8,
       "name": "auth_guard_anonymous",
       "ok": true,
       "security_headers": {},
@@ -51,7 +51,7 @@
       "url": "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/v1/documents/jobs"
     }
   ],
-  "probed_at_utc": "2026-12-14T15:06:20Z",
+  "probed_at_utc": "2026-12-14T16:26:57Z",
   "service_url": "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app",
   "tls": {
     "days_remaining": 69,

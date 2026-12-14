@@ -1,15 +1,15 @@
 {
-  "collected_at_utc": "2026-12-14T15:06:20Z",
-  "commits_last_30d": 28,
-  "commits_last_7d": 28,
-  "head_commit": "e41c4b8e38c7615bb7ba3545aaad23c62e4c9eeb",
-  "latest_review_file": "",
+  "collected_at_utc": "2026-12-14T16:26:57Z",
+  "commits_last_30d": 35,
+  "commits_last_7d": 35,
+  "head_commit": "a4b7553ec02fa29ee57da799378f49ee050edc05",
+  "latest_review_file": "2026-12-14.md",
   "remote": {
     "open_weekly_prs": [],
-    "recent_runs_success": 19,
-    "recent_runs_total": 20,
-    "remote_collected": true
+    "recent_runs_success": 0,
+    "recent_runs_total": 0,
+    "remote_collected": false
   },
   "repository": "coralstay/media-orchestrator",
-  "weekly_review_files_count": 0
+  "weekly_review_files_count": 1
 }

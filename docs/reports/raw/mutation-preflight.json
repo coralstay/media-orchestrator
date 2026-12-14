@@ -9,7 +9,7 @@
     "document-core/src/document_core/pipeline/portable_markdown.py",
     "document-core/src/document_core/shared/text_normalization.py"
   ],
-  "baseline_duration_seconds": 1.153,
+  "baseline_duration_seconds": 1.028,
   "summary": {
     "total_candidates": 122,
     "killed": 105,

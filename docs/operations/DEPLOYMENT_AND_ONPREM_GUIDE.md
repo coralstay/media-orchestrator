@@ -120,10 +120,10 @@ terraform -chdir=deploy/gcp plan \
   -var="deploy_mode=managed"
 ```
 
-### 3.3 `GitHub Actions` 무키(`OIDC`) 자동 배포 준비
+### 3.3 `GitHub Actions` 무키(`OIDC`) 수동 배포(`dev` / `prod`) 준비
 
 1. `terraform apply` 출력값(`workload_identity_provider`, `deployer_service_account_email`)을 확인합니다(런타임 전용 `runtime_service_account_email`과 최소 권한으로 분리됨).
 2. GitHub 저장소 `Settings → Secrets and variables → Actions → Variables`에 아래 저장소 변수(`vars.*`)를 등록합니다(정적 JSON 서비스 계정 키는 사용하지 않습니다).
    - 필수 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` (`deployer_service_account_email` 값)
    - 선택 변수(기본값 존재): `GCP_REGION` (`asia-northeast3`), `GCP_AR_REPO` (`media-orchestrator`), `GCP_CLOUD_RUN_SERVICE` (`media-orchestrator-gateway`)
-3. `main` 브랜치 푸시 또는 `.github/workflows/deploy.yml` 수동 실행(`workflow_dispatch`) 시 CI 게이트 통과 후 자동 배포되며, 배포 직후 `Secret Manager`(`media-orchestrator-client-api-key` · `media-orchestrator-admin-api-key`)로 `deploy/onprem/acceptance_check.py` 자동 검수를 실행하고 실패 시 직전 정상 리비전으로 자동 롤백합니다.
+3. **배포 버튼은 사람이 직접 실행합니다(지속적 전달, `workflow_dispatch` 전용)**: `main` 푸시로는 배포가 자동 실행되지 않으며, 사람이 `.github/workflows/deploy.yml`에서 `deploy_env=dev`(외부 트래픽 `0%` 개발 프리뷰 태그 주소 `dev---...`, `MEDIA_ORCH_ENVIRONMENT=development`) 또는 `deploy_env=prod`(후보 리비전 `candidate` 사전 검수 통과 시에만 외부 운영 100% 전환, `MEDIA_ORCH_ENVIRONMENT=production`)를 선택해 실행합니다. 검수 단계는 `Secret Manager`(`media-orchestrator-client-api-key` · `media-orchestrator-admin-api-key`)로 `deploy/onprem/acceptance_check.py`를 수행하고 실패 시 기존 운영 리비전을 그대로 유지합니다.

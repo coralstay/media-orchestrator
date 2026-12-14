@@ -5,7 +5,7 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-15'
 ---
 
 # 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`media-orchestrator`)
@@ -53,7 +53,7 @@ flowchart TD
 
 ---
 
-## 2. 워크플로 및 자동화 구성 전체 표
+## 3. 워크플로 및 자동화 구성 전체 표
 
 | 구성 파일 | 트리거 · 주기 | 핵심 검증·처리 단계 | 산출물 · 반영 방식 | 필요 비밀값 · 저장소 변수 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -70,9 +70,9 @@ flowchart TD
 
 ---
 
-## 3. 주간 GitHub Copilot 파일 기반 코드 리뷰 동작 방식
+## 4. 주간 GitHub Copilot 파일 기반 코드 리뷰 동작 방식
 
-### 3.1 기계 실측 리포트와 분리한 이유 (`Why · How · Verify · Limit`)
+### 4.1 기계 실측 리포트와 분리한 이유 (`Why · How · Verify · Limit`)
 
 - **왜 분리했는가**: `weekly-report.yml`은 테스트·커버리지·보안 스캔 같은 **결정적 기계 실측(`docs/reports/`)**이며 `SHA-256` 무결성 검사와 연동됩니다. 반면 코파일럿 코드 리뷰는 **비결정적 대규모 언어 모델(Large Language Model) 정성 리뷰**이므로, 별도 워크플로·시차(09:00 vs 09:30)·별도 브랜치(`chore/weekly-copilot-review`)·별도 디렉터리(`docs/reviews/`)로 분리해 토큰 만료나 요청 한도 초과가 실측 리포트를 깨뜨리지 않게 격리했습니다.
 - **어떻게 동작하는가**:
@@ -100,17 +100,17 @@ flowchart TD
 
 ---
 
-## 4. 개인 구독 인증 (`COPILOT_GITHUB_TOKEN`) 및 자동 풀 리퀘스트용 개인 `GitHub App` 설정
+## 5. 개인 구독 인증 (`COPILOT_GITHUB_TOKEN`) 및 자동 풀 리퀘스트용 개인 `GitHub App` 설정
 
 이 저장소는 **권한 분리 원칙**에 따라 두 종류의 인증을 완전히 분리해 사용합니다.
 
-### 4.1 주간 코드 리뷰 읽기 전용 인증 (`COPILOT_GITHUB_TOKEN`)
+### 5.1 주간 코드 리뷰 읽기 전용 인증 (`COPILOT_GITHUB_TOKEN`)
 1. GitHub 웹 화면 우측 상단 프로필 → `Settings` → 좌측 하단 `Developer settings` → `Personal access tokens` → `Fine-grained tokens` → `Generate new token`으로 이동합니다.
 2. 토큰 이름(예: `coralstay-weekly-copilot-review`)과 만료 기한(예: 90일 또는 180일)을 지정합니다.
 3. 권한(`Account permissions`)에서 **`Copilot Requests`** 권한만 활성화하고 토큰을 발급합니다.
 4. `media-orchestrator` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 `COPILOT_GITHUB_TOKEN`으로 등록합니다(`review` 잡에만 주입됨).
 
-### 4.2 자동 풀 리퀘스트 생성 및 서명 커밋용 개인 `GitHub App` (A안)
+### 5.2 자동 풀 리퀘스트 생성 및 서명 커밋용 개인 `GitHub App` (A안)
 `main` 브랜치는 필수 상태 검사 7종과 커밋 서명 강제(`required_signatures: true`)를 요구하므로, 주간 리포트·운영 리포트·코드 리뷰 워크플로는 **`actions/create-github-app-token@v3.4.0`**과 [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py)(`GraphQL createCommitOnBranch`)로 **1시간 유효 일회용 토큰**과 **GitHub 서명 검증(`Verified`) 커밋**을 생성합니다.
 
 1. GitHub `Settings` → `Developer settings` → `GitHub Apps` → `New GitHub App`으로 이동합니다.
@@ -125,7 +125,7 @@ flowchart TD
 
 ---
 
-## 5. 일상 운영 및 수동 검증 명령
+## 6. 일상 운영 및 수동 검증 명령
 
 ### 원격 수동 실행 (`workflow_dispatch`)
 
