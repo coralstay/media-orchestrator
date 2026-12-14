@@ -1,6 +1,6 @@
 # ---
 # title: weekly-copilot-review
-# description: 매주 월요일 오전 09:30 KST(00:30 UTC)에 지난주 증분 변경분을 GitHub Copilot으로 읽기 전용 코드 리뷰해 docs/reviews/ 파일로 기록하고 풀 리퀘스트를 여는 워크플로
+# description: 매주 월요일 오전 09:30 KST(00:30 UTC)에 지난주 증분 변경분을 GitHub Copilot으로 읽기 전용 코드 리뷰해 docs/reviews/ 파일로 기록·검증하고 풀 리퀘스트를 여는 워크플로
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
@@ -33,10 +33,14 @@ on:
         required: false
         default: ""
         type: string
+      dry_run:
+        description: "리뷰 파일 생성·무결성 검증·아티팩트 업로드만 수행하고 풀 리퀘스트는 생략"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: weekly-copilot-review-${{ github.ref }}
@@ -47,6 +51,9 @@ jobs:
     name: Weekly GitHub Copilot Code Review
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -61,7 +68,7 @@ jobs:
               echo "## 주간 GitHub Copilot 코드 리뷰 실패: 비밀값 미설정"
               echo ""
               echo "- 저장소 설정(\`Settings > Secrets and variables > Actions\`)에 \`COPILOT_GITHUB_TOKEN\`을 등록해야 합니다."
-              echo "- 필요한 토큰 권한: 세분화 개인 접근 토큰(Fine-Grained Personal Access Token)의 \`Copilot Requests\` 권한"
+              echo "- 개인 구독 기준 토큰 권한: 세분화 개인 접근 토큰(Fine-Grained Personal Access Token)의 \`Copilot Requests\` 권한"
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::COPILOT_GITHUB_TOKEN 시크릿이 설정되지 않았습니다."
             exit 1
@@ -71,10 +78,13 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Install GitHub Copilot CLI (@github/copilot)
-        run: npm install -g --no-audit --no-fund @github/copilot
+      - name: Install GitHub Copilot CLI (@github/copilot) and record version
+        run: |
+          npm install -g --no-audit --no-fund @github/copilot
+          copilot --version || true
 
       - name: Run read-only weekly Copilot code review and write docs/reviews/
+        id: copilot-review
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           REVIEW_MODE: ${{ inputs.review_mode || 'incremental' }}
@@ -86,6 +96,7 @@ jobs:
             --mode "$REVIEW_MODE"
             --license AGPL-3.0-only
             --step-summary "$GITHUB_STEP_SUMMARY"
+            --github-output "$GITHUB_OUTPUT"
           )
           if [ -n "$BASE_REF" ]; then
             args+=(--base-ref "$BASE_REF")
@@ -94,6 +105,9 @@ jobs:
             args+=(--model "$COPILOT_MODEL")
           fi
           python3 "${args[@]}"
+
+      - name: Verify generated review headers and metadata integrity (--check)
+        run: python3 scripts/weekly_copilot_review.py --check --license AGPL-3.0-only
 
       - name: Guard against unexpected modifications outside docs/reviews/
         run: |
@@ -112,8 +126,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Open or update weekly Copilot review Pull Request
+        if: inputs.dry_run != true && steps.copilot-review.outputs.review_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          REVIEW_FILE: ${{ steps.copilot-review.outputs.review_file }}
+          REVIEW_RANGE: ${{ steps.copilot-review.outputs.review_range }}
         run: |
           if git diff --quiet docs/reviews/ && [ -z "$(git ls-files --others --exclude-standard docs/reviews/)" ]; then
             echo "No weekly Copilot review changes detected."
@@ -122,7 +139,7 @@ jobs:
           BRANCH="chore/weekly-copilot-review"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:30 KST 자동 실행으로 기록된 증분 GitHub Copilot 코드 리뷰(\`docs/reviews/weekly/${DATE_TAG}.md\` 및 \`docs/reviews/LATEST.md\`)입니다."
+          PR_BODY="매주 월요일 오전 09:30 KST 자동 실행으로 기록된 증분 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"

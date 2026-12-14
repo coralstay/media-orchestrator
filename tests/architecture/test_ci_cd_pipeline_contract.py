@@ -34,6 +34,7 @@ EXPECTED_WORKFLOWS = {
     "cost.yml",
     "sonar.yml",
     "weekly-report.yml",
+    "weekly-copilot-review.yml",
 }
 
 PINNED_ACTION_VERSIONS = {
@@ -139,6 +140,22 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "weekly-verification-reports",
     ):
         assert required in weekly_text, f"weekly-report.yml 필수 단계 누락: {required}"
+
+    review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
+    review_wf = _load_yaml(WORKFLOWS_DIR / "weekly-copilot-review.yml")
+    review_on = review_wf.get("on") or review_wf.get(True) or {}
+    review_crons = [item.get("cron") for item in (review_on.get("schedule") or [])]
+    assert "30 0 * * 1" in review_crons, "weekly-copilot-review.yml은 매주 월요일 09:30 KST(30 0 * * 1 UTC)에 실행되어야 합니다."
+    assert review_wf.get("permissions") == {"contents": "read"}, "weekly-copilot-review.yml 최상위 권한은 contents: read여야 합니다."
+    for required in (
+        "dry_run",
+        "COPILOT_GITHUB_TOKEN",
+        "scripts/weekly_copilot_review.py",
+        "--check",
+        ":(exclude)docs/reviews/**",
+        "weekly-copilot-reviews",
+    ):
+        assert required in review_text, f"weekly-copilot-review.yml 필수 단계 누락: {required}"
 
 
 @pytest.mark.arch

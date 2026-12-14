@@ -70,8 +70,8 @@ flowchart TD
   7. [`copilot-instructions.md`](../../.github/copilot-instructions.md) 지침과 변경분을 전달해 `@github/copilot` 명령줄 도구를 **엄격한 읽기 전용**으로 호출합니다.
      - 허용: `--allow-tool=read`
      - 차단: `--deny-tool=write`, `--deny-tool=shell`, `--deny-tool=url`, `--deny-tool=memory`, `--deny-tool=read(.env)`
-  8. 응답을 `source-header` 규격 YAML 머리글과 메타데이터가 포함된 `docs/reviews/weekly/YYYY-MM-DD.md`로 저장하고, 전체 주차 인덱스 `docs/reviews/LATEST.md`를 갱신합니다.
-  9. 실행 직후 워크플로가 `docs/reviews/` 외부에 수정되거나 새로 생긴 파일이 없는지 2차 검증한 뒤, `chore/weekly-copilot-review` 브랜치로 푸시해 풀 리퀘스트를 생성하거나 갱신합니다.
+  8. 응답에서 중복 메타데이터 주석을 살균한 뒤 `source-header` 규격 YAML 머리글과 메타데이터가 포함된 `docs/reviews/weekly/YYYY-MM-DD.md`(같은 날짜에 이미 파일이 있으면 `YYYY-MM-DD-2.md` 순번 할당)로 저장하고, 전체 주차 인덱스 `docs/reviews/LATEST.md`를 갱신합니다.
+  9. `python3 scripts/weekly_copilot_review.py --check`로 생성된 리뷰 파일의 YAML 머리글·메타데이터·`LATEST.md` 링크 무결성을 자체 검증하고, `docs/reviews/` 외부에 수정되거나 새로 생긴 파일이 없는지 2차 검증한 뒤 `chore/weekly-copilot-review` 브랜치로 푸시해 풀 리퀘스트를 생성하거나 갱신합니다(`dry_run: true`이면 아티팩트 업로드까지만 수행하고 풀 리퀘스트를 생략).
 - **무엇으로 확인하는가**:
   - 로컬 단위 테스트(`pytest -m unit tests/unit/test_weekly_copilot_review.py`), 정적 검사(`ruff check`, `actionlint`, `source-header lint`), 로컬 미리보기(`python3 scripts/weekly_copilot_review.py --dry-run`)로 로직을 검증합니다.
   - 원격에서는 `workflow_dispatch` 1회 수동 실행으로 실제 리뷰 파일과 풀 리퀘스트 생성을 확인합니다.
@@ -92,7 +92,8 @@ flowchart TD
 4. `media-orchestrator` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 아래 이름으로 등록합니다.
    - 이름: `COPILOT_GITHUB_TOKEN`
    - 값: 3단계에서 발급한 세분화 개인 접근 토큰
-5. 토큰 만료 전에 같은 절차로 재발급해 비밀값을 갱신합니다(만료 시 월요일 워크플로가 즉시 실패하며 실행 요약에 원인 안내를 출력합니다).
+5. 저장소의 `Settings` → `Actions` → `General` → `Workflow permissions`에서 **`Allow GitHub Actions to create and approve pull requests`** 항목을 활성화합니다(`weekly-report.yml`과 `weekly-copilot-review.yml`의 풀 리퀘스트 자동 생성에 필수).
+6. 토큰 만료 전에 같은 절차로 재발급해 비밀값을 갱신합니다(만료 시 월요일 워크플로가 즉시 실패하며 실행 요약에 원인 안내를 출력합니다).
 
 ---
 
@@ -107,6 +108,7 @@ GitHub `Actions` → `weekly-copilot-review` → `Run workflow`에서 아래 입
   - `full-snapshot`: 저장소 전체 기준 스냅샷 리뷰(최초 점검이나 대규모 재점검 시 사용)
 - `base_ref`: 특정 커밋 해시나 태그(예: `HEAD~5`)부터 강제 비교할 때 입력
 - `model`: 기본 코파일럿 모델 대신 특정 모델을 지정하고 싶을 때 입력
+- `dry_run`: `true` 선택 시 리뷰 파일 생성·`--check` 무결성 검증·아티팩트 업로드까지만 수행하고 풀 리퀘스트는 생략
 
 ### 로컬 점검 명령
 
