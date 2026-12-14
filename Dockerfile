@@ -10,7 +10,7 @@ RUN npm run build
 
 # ── Stage 1: uv.lock 고정 의존성 설치 및 빌드 전용 도구 제거 ──────────────────────
 FROM python:3.14-slim AS builder
-COPY --from=ghcr.io/astral-sh/uv:0.7.12 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.12.9 /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \

@@ -47,13 +47,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  weekly-copilot-review:
-    name: Weekly GitHub Copilot Code Review
+  review:
+    name: Weekly GitHub Copilot Code Review (Read-Only)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+    outputs:
+      review_created: ${{ steps.copilot-review.outputs.review_created }}
+      review_file: ${{ steps.copilot-review.outputs.review_file }}
+      review_range: ${{ steps.copilot-review.outputs.review_range }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -78,10 +81,10 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Install GitHub Copilot CLI (@github/copilot) and record version
+      - name: Install pinned GitHub Copilot CLI (@github/copilot@1.0.125)
         run: |
-          npm install -g --no-audit --no-fund @github/copilot
-          copilot --version || true
+          npm install -g --no-audit --no-fund @github/copilot@1.0.125
+          copilot --version
 
       - name: Run read-only weekly Copilot code review and write docs/reviews/
         id: copilot-review
@@ -125,12 +128,41 @@ jobs:
           path: docs/reviews/
           if-no-files-found: ignore
 
+  open-pr:
+    name: Open or Update Weekly Copilot Review Pull Request
+    needs: review
+    if: inputs.dry_run != true && needs.review.outputs.review_created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download weekly Copilot review artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: weekly-copilot-reviews
+          path: docs/reviews/
+
+      - name: Re-verify downloaded review artifacts (--check) and scope guard
+        run: |
+          python3 scripts/weekly_copilot_review.py --check --license AGPL-3.0-only
+          git diff --quiet -- . ':(exclude)docs/reviews/**'
+          UNEXPECTED="$(git ls-files --others --exclude-standard -- . ':(exclude)docs/reviews/**')"
+          if [ -n "$UNEXPECTED" ]; then
+            echo "::error::docs/reviews/ 외부에 예기치 않은 파일이 생성되었습니다: $UNEXPECTED"
+            exit 1
+          fi
+
       - name: Open or update weekly Copilot review Pull Request
-        if: inputs.dry_run != true && steps.copilot-review.outputs.review_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          REVIEW_FILE: ${{ steps.copilot-review.outputs.review_file }}
-          REVIEW_RANGE: ${{ steps.copilot-review.outputs.review_range }}
+          REVIEW_FILE: ${{ needs.review.outputs.review_file }}
+          REVIEW_RANGE: ${{ needs.review.outputs.review_range }}
         run: |
           if git diff --quiet docs/reviews/ && [ -z "$(git ls-files --others --exclude-standard docs/reviews/)" ]; then
             echo "No weekly Copilot review changes detected."

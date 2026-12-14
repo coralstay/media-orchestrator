@@ -42,6 +42,7 @@ PINNED_ACTION_VERSIONS = {
     "actions/checkout": "actions/checkout@v7.0.1",
     "actions/setup-node": "actions/setup-node@v7.2.0",
     "actions/upload-artifact": "actions/upload-artifact@v7.0.2",
+    "actions/download-artifact": "actions/download-artifact@v8.0.2",
     "hashicorp/setup-terraform": "hashicorp/setup-terraform@v4.0.1",
     "gitleaks/gitleaks-action": "gitleaks/gitleaks-action@v2.3.9",
     "aquasecurity/trivy-action": "aquasecurity/trivy-action@v0.36.0",
@@ -115,11 +116,17 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         'exit-code: "1"',
         "format: cyclonedx",
         "actions/attest-build-provenance@v4",
+        "--no-traffic",
+        "--tag=candidate",
+        "--remove-tags=candidate",
         "--to-latest",
         "--to-revisions=",
         "deploy/onprem/acceptance_check.py",
     ):
         assert required in deploy_text, f"deploy.yml 필수 배포·보안·롤백 가드 누락: {required}"
+
+    dockerfile_text = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "ghcr.io/astral-sh/uv:0.12.9" in dockerfile_text, "Dockerfile의 uv 버전은 CI 워크플로(0.12.9)와 일치해야 합니다."
 
     sec_text = (WORKFLOWS_DIR / "security.yml").read_text(encoding="utf-8")
     for required in (
@@ -136,6 +143,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     weekly_on = weekly_wf.get("on") or weekly_wf.get(True) or {}
     crons = [item.get("cron") for item in (weekly_on.get("schedule") or [])]
     assert "0 0 * * 1" in crons, "weekly-report.yml은 매주 월요일 09:00 KST(0 0 * * 1 UTC)에 실행되어야 합니다."
+    assert weekly_wf.get("permissions") == {"contents": "read"}, "weekly-report.yml 최상위 권한은 contents: read여야 합니다."
     for required in (
         "dry_run",
         "fetch-depth: 0",
@@ -168,9 +176,16 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     review_crons = [item.get("cron") for item in (review_on.get("schedule") or [])]
     assert "30 0 * * 1" in review_crons, "weekly-copilot-review.yml은 매주 월요일 09:30 KST(30 0 * * 1 UTC)에 실행되어야 합니다."
     assert review_wf.get("permissions") == {"contents": "read"}, "weekly-copilot-review.yml 최상위 권한은 contents: read여야 합니다."
+    review_jobs = review_wf.get("jobs") or {}
+    assert {"review", "open-pr"}.issubset(set(review_jobs.keys())), "weekly-copilot-review.yml은 review와 open-pr 2단계 권한 분리 잡을 유지해야 합니다."
+    assert review_jobs["review"].get("permissions") == {"contents": "read"}, "review 잡은 읽기 전용(contents: read)이어야 합니다."
+    assert review_jobs["open-pr"].get("needs") == "review", "open-pr 잡은 review 잡에 의존해야 합니다."
+    assert "COPILOT_GITHUB_TOKEN" not in yaml.safe_dump(review_jobs["open-pr"]), "open-pr 잡에는 COPILOT_GITHUB_TOKEN이 노출되면 안 됩니다."
     for required in (
         "dry_run",
         "COPILOT_GITHUB_TOKEN",
+        "@github/copilot@1.0.125",
+        "actions/download-artifact@v8.0.2",
         "scripts/weekly_copilot_review.py",
         "--check",
         ":(exclude)docs/reviews/**",

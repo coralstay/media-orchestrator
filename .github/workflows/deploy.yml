@@ -93,34 +93,57 @@ jobs:
           subject-digest: ${{ env.IMAGE_DIGEST }}
           push-to-registry: false
 
-      - name: Deploy Cloud Run Gateway with Automatic Rollback on Acceptance Failure
+      - name: Deploy Cloud Run Gateway Candidate with Pre-Traffic Verification & Rollback
         run: |
-          PREV_REV="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.traffic[0].revisionName)' || true)"
+          SERVICE_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json 2>/dev/null || echo '{}')"
+          PREV_REV="$(printf '%s' "${SERVICE_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); items=[t for t in d.get("status",{}).get("traffic",[]) if (t.get("percent") or 0) > 0 and t.get("revisionName")]; print(items[0]["revisionName"] if items else d.get("status",{}).get("latestReadyRevisionName",""))')"
+          HAS_STALE_CANDIDATE="$(printf '%s' "${SERVICE_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("yes" if any(t.get("tag")=="candidate" for t in d.get("status",{}).get("traffic",[])) else "")')"
+          if [ "${HAS_STALE_CANDIDATE}" = "yes" ]; then
+            gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+              --project="${GCP_PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --remove-tags=candidate \
+              --quiet
+          fi
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
             --project="${GCP_PROJECT_ID}" \
             --image="${DEPLOY_IMAGE}" \
             --region="${GCP_REGION}" \
             --platform=managed \
+            --no-traffic \
+            --tag=candidate \
             --quiet
-          gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
-            --project="${GCP_PROJECT_ID}" \
-            --region="${GCP_REGION}" \
-            --to-latest \
-            --quiet
-          SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
+          CANDIDATE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")=="candidate" and t.get("url")]; print(urls[0] if urls else "")')"
+          if [ -z "${CANDIDATE_URL}" ]; then
+            echo "::error::후보 리비전(candidate 태그) URL을 조회하지 못해 프로덕션 트래픽 전환을 중단합니다."
+            exit 1
+          fi
           CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
           ADMIN_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-admin-api-key --project="${GCP_PROJECT_ID}")"
           echo "::add-mask::${CLIENT_KEY}"
           echo "::add-mask::${ADMIN_KEY}"
           if ! MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
-            python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"; then
-            echo "::error::배포 후 자동 검수 실패 — 직전 정상 리비전(${PREV_REV})으로 롤백합니다."
+            python3 deploy/onprem/acceptance_check.py --url "${CANDIDATE_URL}"; then
+            echo "::error::후보 리비전 자동 검수 실패 — 프로덕션 트래픽을 전환하지 않고 직전 정상 리비전(${PREV_REV})을 유지합니다."
             if [ -n "${PREV_REV}" ]; then
               gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
                 --project="${GCP_PROJECT_ID}" \
                 --region="${GCP_REGION}" \
                 --to-revisions="${PREV_REV}=100" \
+                --remove-tags=candidate \
                 --quiet
+            else
+              gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+                --project="${GCP_PROJECT_ID}" \
+                --region="${GCP_REGION}" \
+                --remove-tags=candidate \
+                --quiet || true
             fi
             exit 1
           fi
+          gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --to-latest \
+            --remove-tags=candidate \
+            --quiet
