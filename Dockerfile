@@ -37,7 +37,10 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN /usr/local/bin/python -m pip uninstall -y pip \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/local/bin/python -m pip uninstall -y pip \
     && rm -rf /usr/local/lib/python3.14/ensurepip \
     && groupadd --gid 10001 appuser \
     && useradd --uid 10001 --gid 10001 --shell /usr/sbin/nologin --create-home appuser

@@ -70,15 +70,24 @@ jobs:
       - name: Build Docker image for Trivy CVE scan
         run: docker build -t media-orchestrator:security-scan .
 
-      - name: Trivy Container & Filesystem Vulnerability Scan (SARIF + fail on HIGH/CRITICAL)
+      - name: Trivy Container CVE Gate (fail on HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: media-orchestrator:security-scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy SARIF Report for GitHub Security
+        uses: aquasecurity/trivy-action@v0.36.0
+        if: always()
         with:
           image-ref: media-orchestrator:security-scan
           format: sarif
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "1"
 
       - name: Upload Trivy SARIF to GitHub Security
         uses: github/codeql-action/upload-sarif@v4
