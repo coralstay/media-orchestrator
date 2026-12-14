@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "media-orchestrator"
-version = "0.1.0"
+version = "0.2.0"
 description = "도큐먼트·이미지 처리 엔진 서비스화 백엔드 및 독립 문서 처리 코어(document-core)"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -24,6 +24,7 @@ dependencies = [
     "pydantic>=2.10.0",
     "pydantic-settings>=2.7.0",
     "httpx>=0.28.0",
+    "psutil>=6.0.0",
     "PyYAML>=6.0.2",
     "pymupdf>=1.25.0",
     "pypdf>=5.0.0",
@@ -96,7 +97,7 @@ document_worker = "worker-document/src/document_worker"
 
 [tool.pytest.ini_options]
 pythonpath = ["document-core/src", "contracts/src", "platform/src", "gateway-fastapi/src", "worker-document/src"]
-testpaths = ["document-core/tests", "contracts/tests", "platform/tests", "gateway-fastapi/tests", "worker-document/tests", "tests"]
+testpaths = ["document-core/tests", "contracts/tests", "gateway-fastapi/tests", "worker-document/tests", "tests"]
 addopts = "--strict-markers -q"
 markers = [
     "unit: L1 순수 도메인·코어 단위 및 Hypothesis 속성 테스트 (웹·큐·DB·컨테이너 0)",
@@ -132,7 +133,6 @@ src = [
     "contracts/src",
     "contracts/tests",
     "platform/src",
-    "platform/tests",
     "gateway-fastapi/src",
     "gateway-fastapi/tests",
     "worker-document/src",

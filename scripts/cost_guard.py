@@ -21,11 +21,15 @@ from pathlib import Path
 
 
 def evaluate_infracost_report(report_path: Path, *, max_monthly_usd: float) -> tuple[bool, float]:
-    """Infracost JSON 파일의 총 월간 추정 비용을 파싱하고 상한 초과 여부를 반환한다."""
+    """Infracost JSON 파일의 총 월간 추정 비용을 파싱하고 상한 초과 여부를 반환한다(빈 보고서는 Fail-Closed)."""
     payload = json.loads(report_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Infracost 보고서 최상위는 JSON 객체여야 합니다.")
     raw_total = payload.get("totalMonthlyCost")
     if raw_total in (None, ""):
         projects = payload.get("projects") or []
+        if not projects:
+            raise ValueError("Infracost 보고서에 totalMonthlyCost와 projects 항목이 모두 비어 있습니다(Fail-Closed).")
         total = sum(float((p.get("breakdown") or {}).get("totalMonthlyCost") or 0.0) for p in projects)
     else:
         total = float(raw_total)
@@ -38,7 +42,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-monthly-usd", type=float, default=10.0, help="허용 월간 최대 비용(USD)")
     args = parser.parse_args(argv)
 
-    ok, total = evaluate_infracost_report(args.report, max_monthly_usd=args.max_monthly_usd)
+    try:
+        ok, total = evaluate_infracost_report(args.report, max_monthly_usd=args.max_monthly_usd)
+    except ValueError as exc:
+        print(f"[cost-guard] INVALID: {exc}")
+        return 1
     status = "PASS" if ok else "EXCEEDED"
     print(f"[cost-guard] {status}: estimated=${total:.2f}/month (limit=${args.max_monthly_usd:.2f}/month)")
     return 0 if ok else 1

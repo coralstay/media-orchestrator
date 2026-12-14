@@ -218,8 +218,13 @@ select {
   color: var(--err);
 }
 
+.badge-accepted,
+.badge-preflight,
 .badge-queued,
 .badge-extracting,
+.badge-vlm_stage1,
+.badge-vlm_stage2,
+.badge-structuring,
 .badge-retrying {
   background: rgba(245, 158, 11, 0.18);
   color: var(--warn);

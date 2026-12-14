@@ -35,15 +35,18 @@ def build_openapi_dict() -> dict[str, object]:
     with tempfile.TemporaryDirectory(prefix="openapi_export_") as tmp:
         settings = PlatformSettings(database_url="sqlite:///:memory:", local_storage_dir=Path(tmp))
         repo = DocumentJobRepository(create_session_factory(create_db_engine(settings.database_url)))
-        repo.ensure_schema()
-        container = GatewayContainer(
-            settings=settings,
-            repo=repo,
-            storage=LocalFilesystemStorage(Path(tmp)),
-            dispatcher=InMemoryTaskDispatcher(),
-        )
-        app = create_app(container)
-        return dict(app.openapi())
+        try:
+            repo.ensure_schema()
+            container = GatewayContainer(
+                settings=settings,
+                repo=repo,
+                storage=LocalFilesystemStorage(Path(tmp)),
+                dispatcher=InMemoryTaskDispatcher(),
+            )
+            app = create_app(container)
+            return dict(app.openapi())
+        finally:
+            repo.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:

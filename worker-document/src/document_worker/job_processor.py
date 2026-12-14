@@ -30,7 +30,7 @@ from typing import Any
 import psutil
 
 from document_core.repro.failure_bundle import create_repro_bundle
-from document_core.shared.errors import DocumentCoreError
+from document_core.shared.errors import DocumentCoreError, PermanentDocumentError, TransientDocumentError
 from document_worker.process_isolation import IsolatedExecutionResult, RedisConcurrencyLimiter, run_core_isolated
 from media_contracts.document.v1 import (
     DocumentJobState,
@@ -42,7 +42,7 @@ from media_contracts.document.v1 import (
 )
 from media_platform.db.repository import ArtifactRecord, DocumentJobRepository
 from media_platform.observability import get_logger, get_metrics, get_tracer
-from media_platform.settings import PlatformSettings
+from media_platform.settings import DispatchMode, PlatformSettings
 from media_platform.storage import StoragePort
 
 __all__ = [
@@ -123,9 +123,11 @@ class DocumentJobProcessor:  # ---- 2
         self._settings = settings
         self._repo = repo
         self._storage = storage
+        use_local_limiter = settings.environment == "test" or settings.dispatch_mode == DispatchMode.INLINE
         self._vlm_limiter = vlm_limiter or RedisConcurrencyLimiter(
-            redis_url=None if settings.environment == "test" else settings.redis_url,
+            redis_url=None if use_local_limiter else settings.redis_url,
             max_concurrency=settings.vllm_max_concurrency,
+            lease_ttl_seconds=max(120, settings.worker_subprocess_timeout_seconds + 60),
         )
         self._hostname = worker_hostname or socket.gethostname()
 
@@ -359,8 +361,8 @@ class DocumentJobProcessor:  # ---- 2
             span.set_attribute("document.trace_id", trace_id)
             work_dir = Path(tmp_dir)
             local_pdf = work_dir / "input.pdf"
-            local_pdf.write_bytes(self._storage.get_bytes(row.input_storage_key))
             try:
+                local_pdf.write_bytes(self._storage.get_bytes(row.input_storage_key))
                 exec_result = self._run_isolated_core(
                     local_pdf=local_pdf,
                     work_dir=work_dir,
@@ -368,26 +370,39 @@ class DocumentJobProcessor:  # ---- 2
                     source_filename=row.source_filename,
                     options=options,
                 )
-            except DocumentCoreError as exc:
-                return self._handle_failure(
-                    _FailureContext(
-                        job_id=job_id,
-                        trace_id=trace_id,
-                        attempt_no=attempt_no,
-                        error=exc,
-                        options=options,
-                        source_filename=row.source_filename,
-                        local_pdf=local_pdf,
-                        work_dir=work_dir,
-                        duration_ms=(time.perf_counter() - started) * 1000.0,
-                    )
+                return self._complete_job_success(
+                    job_id=job_id,
+                    trace_id=trace_id,
+                    attempt_no=attempt_no,
+                    exec_result=exec_result,
+                    elapsed_ms=(time.perf_counter() - started) * 1000.0,
                 )
-            return self._complete_job_success(
-                job_id=job_id,
-                trace_id=trace_id,
-                attempt_no=attempt_no,
-                exec_result=exec_result,
-                elapsed_ms=(time.perf_counter() - started) * 1000.0,
+            except DocumentCoreError as exc:
+                failure_err: DocumentCoreError = exc
+            except FileNotFoundError as exc:
+                failure_err = PermanentDocumentError(
+                    f"원본 PDF 객체를 스토리지에서 찾을 수 없습니다: {exc}",
+                    error_code="WORKER_STORAGE_BLOB_MISSING",
+                    stage="worker_io",
+                )
+            except Exception as exc:
+                failure_err = TransientDocumentError(
+                    f"워커 실행 중 예상치 못한 인프라 오류가 발생했습니다: {exc}",
+                    error_code="WORKER_UNEXPECTED_INFRA_ERROR",
+                    stage="worker_runtime",
+                )
+            return self._handle_failure(
+                _FailureContext(
+                    job_id=job_id,
+                    trace_id=trace_id,
+                    attempt_no=attempt_no,
+                    error=failure_err,
+                    options=options,
+                    source_filename=row.source_filename,
+                    local_pdf=local_pdf if local_pdf.is_file() else None,
+                    work_dir=work_dir,
+                    duration_ms=(time.perf_counter() - started) * 1000.0,
+                )
             )
 
     def process_job(self, *, job_id: str, trace_id: str) -> ProcessorOutcome:

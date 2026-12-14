@@ -54,8 +54,14 @@ run "managed_serverless_defaults" {
     condition = (
       google_storage_bucket.documents.uniform_bucket_level_access == true
       && google_storage_bucket.documents.public_access_prevention == "enforced"
+      && length(google_storage_bucket.documents.lifecycle_rule) == 2
     )
-    error_message = "문서 버킷은 uniform_bucket_level_access와 public_access_prevention=enforced가 강제되어야 합니다."
+    error_message = "문서 버킷은 비공개 강제와 현행·구버전 2종 생명주기 삭제 규칙이 있어야 합니다."
+  }
+
+  assert {
+    condition     = google_service_account.runtime.account_id != google_service_account.deployer.account_id
+    error_message = "최소 권한 원칙에 따라 Cloud Run 런타임 SA와 CI/CD 배포자 SA는 분리되어야 합니다."
   }
 
   assert {

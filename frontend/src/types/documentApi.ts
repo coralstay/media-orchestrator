@@ -76,6 +76,7 @@ export interface DocumentJobList {
   total_count: number;
   limit: number;
   offset: number;
+  links?: Record<string, HypermediaLink>;
 }
 
 export interface ReadinessStatus {

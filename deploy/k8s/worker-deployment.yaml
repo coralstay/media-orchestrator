@@ -27,6 +27,7 @@ spec:
         app.kubernetes.io/component: worker
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 240
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -41,17 +42,37 @@ spec:
           command:
             - celery
             - -A
-            - document_worker.celery_app
+            - document_worker.celery_app:celery_app
             - worker
             - --loglevel=info
             - --concurrency=2
+            - --prefetch-multiplier=1
+            - --max-tasks-per-child=100
             - -Q
             - document.ingest,document.vlm
+          ports:
+            - name: metrics
+              containerPort: 9100
+              protocol: TCP
           envFrom:
             - configMapRef:
                 name: media-orchestrator-config
             - secretRef:
                 name: media-orchestrator-secrets
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

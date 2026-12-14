@@ -130,8 +130,14 @@ def _abort_with_core_error(context: grpc.ServicerContext, exc: DocumentCoreError
 class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
     """`coralstay.document.v1.DocumentEngineService` gRPC 구현체."""
 
-    def __init__(self, pipeline: DocumentPipeline | None = None) -> None:
+    def __init__(
+        self,
+        pipeline: DocumentPipeline | None = None,
+        *,
+        allow_unsafe_pdf_override: bool = False,
+    ) -> None:
         self._pipeline = pipeline or DocumentPipeline()
+        self._allow_unsafe_pdf_override = allow_unsafe_pdf_override
 
     def InspectPdf(  # noqa: N802
         self,
@@ -169,17 +175,17 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
                 dangerous_tags=list(preflight.dangerous_tags),
             )
 
-    @staticmethod
-    def _build_processing_options(request: pb2.ProcessDocumentRequest) -> DocumentProcessingOptions:
+    def _build_processing_options(self, request: pb2.ProcessDocumentRequest) -> DocumentProcessingOptions:
         """Protobuf 요청 메시지를 도메인 불변 DocumentProcessingOptions로 변환한다."""
         formats = tuple(
             _PROTO_TO_FORMAT[item] for item in request.output_formats if item in _PROTO_TO_FORMAT
         ) or (OutputFormat.PORTABLE_MARKDOWN,)
+        reject_dangerous = True if not self._allow_unsafe_pdf_override else request.reject_dangerous_pdf
         return DocumentProcessingOptions(
             extractor=_PROTO_TO_EXTRACTOR.get(request.extractor, ExtractorBackend.PYMUPDF),
             vlm_backend=_PROTO_TO_VLM.get(request.vlm_backend, VlmBackend.NONE),
             output_formats=formats,
-            reject_dangerous_pdf=request.reject_dangerous_pdf,
+            reject_dangerous_pdf=reject_dangerous,
             max_pages=request.max_pages if request.max_pages > 0 else 500,
         )
 
@@ -237,12 +243,16 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
         return self._build_process_response(output)
 
 
+_MAX_GRPC_MESSAGE_BYTES = 100 * 1024 * 1024
+
+
 def create_grpc_server(
     *,
     bind_addr: str = "127.0.0.1:0",
     internal_service_token: str = "",
     max_workers: int = 4,
     pipeline: DocumentPipeline | None = None,
+    allow_unsafe_pdf_override: bool = False,
 ) -> tuple[grpc.Server, int]:
     """DocumentEngineService와 표준 grpc.health.v1.Health가 등록된 gRPC 서버를 생성해 반환한다."""
     interceptors: list[grpc.ServerInterceptor] = []
@@ -251,8 +261,15 @@ def create_grpc_server(
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=max_workers),
         interceptors=interceptors,
+        options=[
+            ("grpc.max_receive_message_length", _MAX_GRPC_MESSAGE_BYTES),
+            ("grpc.max_send_message_length", _MAX_GRPC_MESSAGE_BYTES),
+        ],
     )
-    pb2_grpc.add_DocumentEngineServiceServicer_to_server(DocumentEngineServicer(pipeline=pipeline), server)
+    pb2_grpc.add_DocumentEngineServiceServicer_to_server(
+        DocumentEngineServicer(pipeline=pipeline, allow_unsafe_pdf_override=allow_unsafe_pdf_override),
+        server,
+    )
 
     health_servicer = health.HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
@@ -261,6 +278,31 @@ def create_grpc_server(
 
     bound_port = server.add_insecure_port(bind_addr)
     return server, bound_port
+
+
+def main() -> int:
+    """PlatformSettings 기반으로 내부 DocumentEngineService gRPC 서버를 기동한다."""
+    from media_platform.observability import configure_logging
+    from media_platform.settings import get_settings
+
+    settings = get_settings()
+    configure_logging(service_name=f"{settings.service_name}-grpc", log_level=settings.log_level)
+    server, port = create_grpc_server(
+        bind_addr=settings.grpc_listen_addr,
+        internal_service_token=settings.internal_service_token,
+        allow_unsafe_pdf_override=settings.allow_unsafe_pdf_override,
+    )
+    server.start()
+    _LOG.info("grpc_engine_started", bind_addr=settings.grpc_listen_addr, port=port)
+    try:
+        server.wait_for_termination()
+    except KeyboardInterrupt:
+        server.stop(grace=5)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 
 # ======== 노트 ========

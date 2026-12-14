@@ -43,12 +43,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@v3
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
 
@@ -87,14 +87,15 @@ jobs:
 
       - name: Attest SLSA Build Provenance (SLSA v1.0)
         if: env.IMAGE_DIGEST != ''
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/media-orchestrator
           subject-digest: ${{ env.IMAGE_DIGEST }}
           push-to-registry: false
 
-      - name: Deploy Cloud Run Gateway and run Post-Deployment Acceptance Gate
+      - name: Deploy Cloud Run Gateway with Automatic Rollback on Acceptance Failure
         run: |
+          PREV_REV="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.latestReadyRevisionName)' || true)"
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
             --project="${GCP_PROJECT_ID}" \
             --image="${DEPLOY_IMAGE}" \
@@ -103,6 +104,18 @@ jobs:
             --quiet
           SERVICE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
           CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
+          ADMIN_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-admin-api-key --project="${GCP_PROJECT_ID}")"
           echo "::add-mask::${CLIENT_KEY}"
-          MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
-            python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"
+          echo "::add-mask::${ADMIN_KEY}"
+          if ! MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
+            python3 deploy/onprem/acceptance_check.py --url "${SERVICE_URL}"; then
+            echo "::error::배포 후 자동 검수 실패 — 직전 정상 리비전(${PREV_REV})으로 롤백합니다."
+            if [ -n "${PREV_REV}" ]; then
+              gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+                --project="${GCP_PROJECT_ID}" \
+                --region="${GCP_REGION}" \
+                --to-revisions="${PREV_REV}=100" \
+                --quiet
+            fi
+            exit 1
+          fi

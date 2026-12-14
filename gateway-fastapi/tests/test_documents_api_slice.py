@@ -269,13 +269,33 @@ def test_zero_trust_client_vs_admin_auth_separation(tmp_path: Path) -> None:
     assert forbidden.status_code == 403
     assert forbidden.json()["error_code"] == "AUTH_ADMIN_ROLE_REQUIRED"
 
-    # 3) 관리자 키 -> /redrive 허용(200)
+    # 3) 관리자 키 -> /redrive 허용(200) 및 /metrics 역할 분리 검증
+    assert client.get("/metrics").status_code == 401
+    assert client.get("/metrics", headers={"X-API-Key": "client-key-alpha"}).status_code == 403
+    assert client.get("/metrics", headers={"X-API-Key": "admin-key-omega"}).status_code == 200
+
+    # 4) 비관리자 클라이언트의 악성 PDF 검사 우회 시도 차단(403)
+    bypass = client.post(
+        "/v1/documents/jobs",
+        files={"file": ("bypass.pdf", pdf_bytes, "application/pdf")},
+        data={"reject_dangerous_pdf": "false"},
+        headers={"X-API-Key": "client-key-alpha"},
+    )
+    assert bypass.status_code == 403
+    assert bypass.json()["error_code"] == "DOC_UNSAFE_PDF_POLICY_LOCKED"
+
+    # 5) Starlette 404/405도 RFC 9457 application/problem+json 반환
+    missing_route = client.get("/v1/does-not-exist")
+    assert missing_route.status_code == 404
+    assert missing_route.headers["content-type"].startswith(PROBLEM_JSON_MEDIA_TYPE)
+
     allowed = client.post(
         f"/v1/documents/jobs/{job_id}/redrive",
         headers={"Authorization": "Bearer admin-key-omega"},
     )
     assert allowed.status_code == 200
     assert allowed.json()["state"] == "queued"
+    container.repo.dispose()
 
 
 @pytest.mark.slice
@@ -365,9 +385,15 @@ def test_sliding_window_rate_limit_enforces_429_and_exempts_health(tmp_path: Pat
     assert int(r3.headers["retry-after"]) >= 1
     assert r3.json()["error_code"] == "RATE_LIMIT_EXCEEDED"
 
-    # 다른 IP는 독립 버킷, /v1/health는 속도 제한 면제
+    # 다른 IP는 독립 버킷, /v1/health는 속도 제한 면제, 위조된 좌측 XFF·가짜 API 키로 우회 불가
+    spoof_xff = client.get(
+        "/v1/documents/jobs",
+        headers={"X-Forwarded-For": "198.51.100.77, 203.0.113.10", "X-API-Key": "forged-random-key"},
+    )
+    assert spoof_xff.status_code == 429
     assert client.get("/v1/documents/jobs", headers={"X-Forwarded-For": "203.0.113.11"}).status_code == 200
     assert client.get("/v1/health", headers={"X-Forwarded-For": "203.0.113.10"}).status_code == 200
+    container.repo.dispose()
 
 
 @pytest.mark.slice
@@ -400,7 +426,9 @@ def test_frontend_static_ui_root_serves_html_with_csp_when_dist_present(tmp_path
     assert "strict-transport-security" not in root_resp.headers
     assert client.get("/assets/app.js").status_code == 200
 
-    # HTTPS 프록시(Cloud Run / Caddy) 경유 시 RFC 6797 HSTS 헤더 강제 검증
+    # HTTPS 프록시(Cloud Run / Caddy) 경유 시 RFC 6797 HSTS 헤더 및 HEAD / (RFC 9110) 검증
     https_resp = client.get("/", headers={"X-Forwarded-Proto": "https"})
     assert https_resp.status_code == 200
     assert "max-age=31536000" in https_resp.headers["strict-transport-security"]
+    assert client.head("/").status_code == 200
+    container.repo.dispose()

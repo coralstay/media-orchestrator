@@ -111,13 +111,15 @@ def _wait_terminal(
     raise TimeoutError(f"작업 {job_id} 타임아웃")
 
 
-def run_acceptance(base_url: str, *, api_key: str = "") -> dict[str, Any]:
+def run_acceptance(base_url: str, *, api_key: str = "", admin_api_key: str = "") -> dict[str, Any]:
     """배포된 서비스에 대해 헬스·인증 차단·정상 처리·보안 차단 검수를 수행한다."""
     base = base_url.rstrip("/")
     auth_headers = {"X-API-Key": api_key} if api_key else {}
+    admin_headers = {"X-API-Key": admin_api_key} if admin_api_key else {}
     health = _get_json(f"{base}/v1/health")
     ready = _get_json(f"{base}/readyz")
     anonymous_blocked = _probe_anonymous_401(f"{base}/v1/documents/jobs") if api_key else None
+    metrics_anonymous_blocked = _probe_anonymous_401(f"{base}/metrics") if api_key else None
 
     ok_submit = _post_multipart_pdf(
         f"{base}/v1/documents/jobs",
@@ -130,7 +132,14 @@ def run_acceptance(base_url: str, *, api_key: str = "") -> dict[str, Any]:
         f"{base}/v1/documents/jobs/{ok_submit['job_id']}/artifacts/portable_markdown",
         headers=auth_headers,
     )
-    metrics_text = _get_text(f"{base}/metrics")
+    if admin_api_key:
+        metrics_text = _get_text(f"{base}/metrics", headers=admin_headers)
+        metrics_ok = "document_jobs_submitted_total" in metrics_text and (metrics_anonymous_blocked is True)
+    elif api_key:
+        metrics_ok = metrics_anonymous_blocked is True
+    else:
+        metrics_text = _get_text(f"{base}/metrics")
+        metrics_ok = "document_jobs_submitted_total" in metrics_text
 
     bad_pdf = b"%PDF-1.7\n<< /S /Java#53cript >>\n%%EOF\n"
     bad_submit = _post_multipart_pdf(
@@ -149,7 +158,7 @@ def run_acceptance(base_url: str, *, api_key: str = "") -> dict[str, Any]:
         and ok_final.get("state") == "succeeded"
         and pmd_text.startswith("---\n")
         and 'pmd_version: "pmd.v1"' in pmd_text
-        and "document_jobs_submitted_total" in metrics_text
+        and metrics_ok
         and bad_final.get("state") == "rejected"
         and bad_final.get("has_repro_bundle") is True
     )
@@ -158,12 +167,13 @@ def run_acceptance(base_url: str, *, api_key: str = "") -> dict[str, Any]:
         "health": health,
         "ready": ready,
         "zero_trust_anonymous_401_verified": anonymous_blocked,
+        "metrics_anonymous_401_verified": metrics_anonymous_blocked,
         "happy_path_job": {
             "job_id": ok_final.get("job_id"),
             "state": ok_final.get("state"),
             "pmd_length": len(pmd_text),
         },
-        "metrics_exposed": "document_jobs_submitted_total" in metrics_text,
+        "metrics_ok": metrics_ok,
         "security_block_job": {
             "job_id": bad_final.get("job_id"),
             "state": bad_final.get("state"),
@@ -181,11 +191,16 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("MEDIA_ORCH_ACCEPTANCE_API_KEY", ""),
         help="제로 트러스트 인증 검수용 X-API-Key (미지정 시 환경 변수 MEDIA_ORCH_ACCEPTANCE_API_KEY 참조)",
     )
+    parser.add_argument(
+        "--admin-api-key",
+        default=os.environ.get("MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY", ""),
+        help="관리자 /metrics 검수용 X-API-Key (미지정 시 MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY 참조)",
+    )
     args = parser.parse_args(argv)
     if not args.url.startswith(("http://", "https://")):
         print("URL은 http:// 또는 https://로 시작해야 합니다.", file=sys.stderr)
         return 2
-    report = run_acceptance(args.url, api_key=args.api_key)
+    report = run_acceptance(args.url, api_key=args.api_key, admin_api_key=args.admin_api_key)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["passed"] else 1
 

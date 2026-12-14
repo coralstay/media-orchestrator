@@ -70,7 +70,7 @@ _TAG_BOUNDARY_OVERLAP_BYTES: Final[int] = 4096
 _STREAM_HEADER_LOOKBACK_BYTES: Final[int] = 512
 _MAX_STREAM_DECODE_BYTES: Final[int] = 8 * 1024 * 1024
 _MAX_TOTAL_DECODE_BYTES: Final[int] = 16 * 1024 * 1024
-_MAX_WHOLE_FILE_STREAM_SCAN_BYTES: Final[int] = 64 * 1024 * 1024
+_MAX_WHOLE_FILE_STREAM_SCAN_BYTES: Final[int] = 100 * 1024 * 1024
 
 
 def _decode_single_pdf_name(match: re.Match[bytes]) -> bytes:

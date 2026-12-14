@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 
 afterEach(() => {
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -93,5 +94,51 @@ describe("App PDF 업로드 UI 슬라이스", () => {
 
     expect(await screen.findByText(/pmd_version: "pmd\.v1"/)).toBeInTheDocument();
     expect(screen.getByText(/doc_ui_01/)).toBeInTheDocument();
+  });
+
+  it("드롭존 클릭 시 이벤트 버블링 무한 재귀 없이 파일 입력 click을 1회만 호출한다", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ ready: true, database: true, storage: true }), { status: 200 }),
+    );
+    render(<App />);
+
+    const input = screen.getByLabelText("PDF 파일 선택") as HTMLInputElement;
+    const clickSpy = vi.spyOn(input, "click");
+    const dropzone = screen.getByText(/PDF 파일을 여기에 끌어다 놓거나/).closest("[role='button']");
+    expect(dropzone).not.toBeNull();
+
+    fireEvent.click(dropzone!);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("401 인증 실패 시 오류 배너를 표시하고 /readyz 장애 시 점검 필요 배지를 띄운다", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/readyz") {
+        return new Response(JSON.stringify({ ready: false, database: true, storage: false }), { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          status: 401,
+          title: "Authentication Required",
+          detail: "X-API-Key 자격 증명이 필요합니다.",
+          error_code: "AUTH_MISSING_CREDENTIALS",
+        }),
+        { status: 401, headers: { "Content-Type": "application/problem+json" } },
+      );
+    });
+
+    render(<App />);
+    expect(await screen.findByText(/시스템 점검 필요/)).toBeInTheDocument();
+
+    const input = screen.getByLabelText("PDF 파일 선택");
+    const pdf = new File(["%PDF-1.7\n1 0 obj<<>>endobj\n%%EOF\n"], "auth.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [pdf] } });
+
+    const submitBtn = await screen.findByRole("button", { name: /포터블 마크다운/ });
+    await waitFor(() => expect(submitBtn).not.toBeDisabled());
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("X-API-Key 자격 증명이 필요합니다.");
   });
 });

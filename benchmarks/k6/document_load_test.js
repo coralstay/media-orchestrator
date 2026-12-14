@@ -16,6 +16,8 @@ import { check, sleep } from "k6";
 import { Trend, Rate } from "k6/metrics";
 
 const BASE_URL = __ENV.MEDIA_ORCH_E2E_URL || "http://127.0.0.1:8000";
+const API_KEY = __ENV.MEDIA_ORCH_API_KEY || "";
+const AUTH_HEADERS = API_KEY ? { "X-API-Key": API_KEY } : {};
 const e2eLatency = new Trend("document_e2e_completion_ms", true);
 const jobSuccessRate = new Rate("document_job_success_rate");
 
@@ -52,7 +54,7 @@ export default function () {
     extractor: "pymupdf",
     vlm_backend: "none",
   };
-  const submitRes = http.post(`${BASE_URL}/v1/documents/jobs`, payload);
+  const submitRes = http.post(`${BASE_URL}/v1/documents/jobs`, payload, { headers: AUTH_HEADERS });
   const accepted = check(submitRes, {
     "submit status 202": (r) => r.status === 202,
   });
@@ -65,7 +67,7 @@ export default function () {
   let finalState = "queued";
   for (let i = 0; i < 40; i++) {
     sleep(0.25);
-    const poll = http.get(`${BASE_URL}/v1/documents/jobs/${jobId}`);
+    const poll = http.get(`${BASE_URL}/v1/documents/jobs/${jobId}`, { headers: AUTH_HEADERS });
     if (poll.status === 200) {
       finalState = poll.json("state");
       if (finalState === "succeeded" || finalState === "rejected" || finalState === "dead_letter") {

@@ -140,10 +140,12 @@ class GeminiVlmClient:  # ---- 2
         try:
             response = client.models.generate_content(model=self.model, contents=contents, config=config)
         except Exception as exc:
+            status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+            is_permanent = isinstance(status_code, int) and status_code in {400, 401, 403, 404, 422}
             raise InferenceBoundaryError(
                 f"Gemini 추론 호출 실패: {exc}",
-                error_code="VLM_GEMINI_CALL_FAILED",
-                category=ErrorCategory.TRANSIENT,
+                error_code="VLM_GEMINI_CLIENT_ERROR" if is_permanent else "VLM_GEMINI_CALL_FAILED",
+                category=ErrorCategory.PERMANENT if is_permanent else ErrorCategory.TRANSIENT,
                 stage="vlm",
             ) from exc
         return _parse_gemini_response(response, elapsed=time.perf_counter() - started)

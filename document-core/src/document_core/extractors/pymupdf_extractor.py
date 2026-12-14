@@ -109,20 +109,29 @@ class PyMuPdfExtractor:  # ---- 2
                 stage="extract",
             ) from exc
 
-        with doc:
-            is_encrypted = bool(doc.is_encrypted)
-            if is_encrypted and (options.reject_encrypted_pdf or doc.needs_pass):
-                raise CorruptedDocumentError(
-                    "암호화된 PDF는 처리할 수 없습니다.",
-                    error_code="DOC_ENCRYPTED_PDF",
-                    stage="extract",
-                )
-            total_pages = doc.page_count
-            page_numbers = resolve_bounded_page_numbers(total_pages, options)
-            extracted_pages = [
-                _extract_single_page(doc, page_number, options=options, render_dir=render_dir)
-                for page_number in page_numbers
-            ]
+        try:
+            with doc:
+                is_encrypted = bool(doc.is_encrypted)
+                if is_encrypted and (options.reject_encrypted_pdf or doc.needs_pass):
+                    raise CorruptedDocumentError(
+                        "암호화된 PDF는 처리할 수 없습니다.",
+                        error_code="DOC_ENCRYPTED_PDF",
+                        stage="extract",
+                    )
+                total_pages = doc.page_count
+                page_numbers = resolve_bounded_page_numbers(total_pages, options)
+                extracted_pages = [
+                    _extract_single_page(doc, page_number, options=options, render_dir=render_dir)
+                    for page_number in page_numbers
+                ]
+        except (CorruptedDocumentError, ResourceLimitError):
+            raise
+        except Exception as exc:
+            raise CorruptedDocumentError(
+                f"PyMuPDF 페이지 추출에 실패했습니다: {exc}",
+                error_code="DOC_PYMUPDF_EXTRACT_FAILED",
+                stage="extract",
+            ) from exc
 
         return ExtractedDocument(
             total_pages=total_pages,

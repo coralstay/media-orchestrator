@@ -29,9 +29,9 @@ updated_date: '2026-12-14'
 | :--- | :--- | :--- |
 | `timestamp` | `"2026-12-14T00:00:00.123Z"` | UTC 기준 ISO 8601 타임스탬프 |
 | `level` | `"info"` / `"warning"` / `"error"` | 로그 심각도 |
-| `event` | `"document_job_completed"` | 이벤트 이름 (동일 문맥 검색 키) |
+| `event` | `"document_job_succeeded"` / `"document_job_terminal_failure"` | 이벤트 이름 (동일 문맥 검색 키) |
 | `trace_id` | `"a1b2c3d4..."` | HTTP 응답 헤더 `X-Trace-Id`와 동일. 게이트웨이 → 큐 → 워커 전 구간 관통 |
-| `job_id` | `"5d38c7e9-..."` | 문서 작업 UUID |
+| `job_id` | `"doc_5d38c7e9a1b2c3d4"` | 도큐먼트 작업 식별자(`doc_<16hex>`) |
 | `attempt` | `1` | 재시도 회차 (1부터 시작) |
 | `error_code` | `"PDF_DANGEROUS_TAG"` | 기계 판독 가능한 도메인 오류 코드 |
 | `peak_rss_mb` | `148.2` | 하위 프로세스 최대 실제 메모리 점유량(`MiB`) |
@@ -51,7 +51,7 @@ updated_date: '2026-12-14'
 
 ## 3. `Prometheus` 핵심 지표 목록 (`/metrics`)
 
-게이트웨이(`/metrics`)와 워커가 아래 8종 지표를 노출합니다.
+게이트웨이(`:8000/metrics`, Zero Trust 운영 모드에서는 `admin` 키 인증 필수)와 Celery 워커(`:9100/metrics`, `worker_ready` 시그널로 자동 기동)가 아래 9종 지표를 노출합니다.
 
 | 지표 이름 | 유형 | 레이블 | 설명 |
 | :--- | :--- | :--- | :--- |

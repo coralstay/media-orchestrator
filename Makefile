@@ -22,10 +22,10 @@ lint: ## 정적 분석·보안 규칙(Ruff S 포함)·죽은 코드(vulture)·�
 	@if command -v vulture >/dev/null 2>&1; then vulture document-core/src contracts/src platform/src gateway-fastapi/src worker-document/src scripts --min-confidence 80 --exclude "*_pb2*" --ignore-names cls; fi
 	@if command -v actionlint >/dev/null 2>&1 && [ -d .github/workflows ]; then actionlint; fi
 
-security: ## 비밀 유출(gitleaks)·코드 위협(Ruff S)·인프라/컨테이너 취약점(checkov·trivy) 일괄 스캔
-	$(RUFF) check --select S contracts document-core platform gateway-fastapi worker-document deploy
+security: ## 비밀 유출(gitleaks)·코드 위협(Ruff S)·인프라/컨테이너 취약점(trivy) 일괄 스캔
+	$(RUFF) check --select S contracts document-core platform gateway-fastapi worker-document deploy scripts
 	@if command -v gitleaks >/dev/null 2>&1; then gitleaks detect --source . --no-git --redact --config .gitleaks.toml; fi
-	@if command -v trivy >/dev/null 2>&1; then trivy config --exit-code 0 --severity HIGH,CRITICAL --skip-dirs references --skip-dirs .venv --skip-dirs deploy/gcp/.terraform .; fi
+	@if command -v trivy >/dev/null 2>&1; then trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs references --skip-dirs .venv --skip-dirs frontend/node_modules --skip-dirs deploy/gcp/.terraform .; fi
 
 sbom: ## CycloneDX 1.6 소프트웨어 자재 명세서(SBOM) 생성 (NIST SSDF / SLSA 공급망 표준)
 	trivy image --format cyclonedx --output sbom.cdx.json media-orchestrator:local
@@ -87,10 +87,12 @@ k8s-validate: ## 온프레미스 Kubernetes 매니페스트 스키마 검증(kub
 	kubeconform -strict -summary -skip Kustomization deploy/k8s
 
 cost: ## Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행
-	infracost breakdown --config-file=infracost.yml --format=json --out-file=/tmp/media-orchestrator-infracost.json
-	python3 scripts/cost_guard.py /tmp/media-orchestrator-infracost.json --max-monthly-usd 10.0
+	@REPORT="$$(mktemp -t media-orchestrator-infracost.XXXXXX.json)"; \
+	trap 'rm -f "$$REPORT"' EXIT; \
+	infracost breakdown --config-file=infracost.yml --format=json --out-file="$$REPORT" && \
+	python3 scripts/cost_guard.py "$$REPORT" --max-monthly-usd 10.0
 
-sonar-up: ## 로컬 SonarQube Community 서버 기동 (http://127.0.0.1:9000)
+sonar-up: ## 로컬 SonarQube Community 서버 기동 (http://127.0.0.1:9002)
 	docker compose -f deploy/sonar/compose.yaml up -d
 
 sonar-down: ## 로컬 SonarQube Community 서버 중지 및 정리

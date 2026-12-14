@@ -48,11 +48,26 @@ resource "google_storage_bucket" "documents" {
       type = "Delete"
     }
   }
+
+  lifecycle_rule {
+    condition {
+      days_since_noncurrent_time = 30
+      num_newer_versions         = 3
+    }
+    action {
+      type = "Delete"
+    }
+  }
 }
 
 resource "google_service_account" "runtime" {
   account_id   = "${local.service_prefix}-run"
-  display_name = "media-orchestrator runtime & OIDC deploy service account"
+  display_name = "media-orchestrator least-privilege runtime service account"
+}
+
+resource "google_service_account" "deployer" {
+  account_id   = "${local.service_prefix}-deploy"
+  display_name = "media-orchestrator GitHub Actions OIDC deployer service account"
 }
 
 resource "google_storage_bucket_iam_member" "runtime_storage" {
@@ -65,19 +80,19 @@ resource "google_artifact_registry_repository_iam_member" "deployer_ar_writer" {
   location   = google_artifact_registry_repository.app.location
   repository = google_artifact_registry_repository.app.repository_id
   role       = "roles/artifactregistry.writer"
-  member     = "serviceAccount:${google_service_account.runtime.email}"
+  member     = "serviceAccount:${google_service_account.deployer.email}"
 }
 
 resource "google_project_iam_member" "deployer_run_admin" {
   project = var.project_id
   role    = "roles/run.admin"
-  member  = "serviceAccount:${google_service_account.runtime.email}"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
 }
 
-resource "google_service_account_iam_member" "deployer_self_act_as" {
+resource "google_service_account_iam_member" "deployer_act_as_runtime" {
   service_account_id = google_service_account.runtime.name
   role               = "roles/iam.serviceAccountUser"
-  member             = "serviceAccount:${google_service_account.runtime.email}"
+  member             = "serviceAccount:${google_service_account.deployer.email}"
 }
 
 # Zero Trust API 키 보관용 Secret Manager 컨테이너(평문 값은 Terraform 상태에 저장하지 않고 버전만 외부 주입)
@@ -115,6 +130,20 @@ resource "google_secret_manager_secret_iam_member" "runtime_admin_key" {
   member    = "serviceAccount:${google_service_account.runtime.email}"
 }
 
+resource "google_secret_manager_secret_iam_member" "deployer_client_key" {
+  count     = var.enable_zero_trust_auth ? 1 : 0
+  secret_id = google_secret_manager_secret.client_api_key[0].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "deployer_admin_key" {
+  count     = var.enable_zero_trust_auth ? 1 : 0
+  secret_id = google_secret_manager_secret.admin_api_key[0].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.deployer.email}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "${local.service_prefix}-gh-pool"
   display_name              = "GitHub Actions OIDC Pool"
@@ -139,7 +168,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 }
 
 resource "google_service_account_iam_member" "github_deploy_wif" {
-  service_account_id = google_service_account.runtime.name
+  service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
 }
@@ -284,6 +313,10 @@ resource "google_cloud_run_v2_service" "gateway" {
         name  = "MEDIA_ORCH_RATE_LIMIT_REQUESTS_PER_MINUTE"
         value = tostring(var.rate_limit_requests_per_minute)
       }
+      env {
+        name  = "MEDIA_ORCH_MAX_UPLOAD_BYTES"
+        value = "31457280"
+      }
       dynamic "env" {
         for_each = var.enable_zero_trust_auth ? [1] : []
         content {
@@ -307,6 +340,14 @@ resource "google_cloud_run_v2_service" "gateway" {
             }
           }
         }
+      }
+      startup_probe {
+        http_get {
+          path = "/readyz"
+        }
+        initial_delay_seconds = 3
+        period_seconds        = 5
+        failure_threshold     = 6
       }
       liveness_probe {
         http_get {

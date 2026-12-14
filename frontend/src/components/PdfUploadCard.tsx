@@ -30,6 +30,7 @@ export function PdfUploadCard({
   onSubmitPdf,
 }: PdfUploadCardProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const selectionSeqRef = useRef(0);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -37,22 +38,32 @@ export function PdfUploadCard({
   const [rejectDangerousPdf, setRejectDangerousPdf] = useState(true);
 
   async function inspectAndSelect(file: File | undefined) {
+    const seq = ++selectionSeqRef.current;
     setValidationError(null);
     if (!file) {
       setSelectedFile(null);
       return;
     }
-    const verdict = await validatePdfFile(file);
-    if (!verdict.valid) {
+    try {
+      const verdict = await validatePdfFile(file);
+      if (seq !== selectionSeqRef.current) return;
+      if (!verdict.valid) {
+        setSelectedFile(null);
+        setValidationError(verdict.reason);
+        return;
+      }
+      setSelectedFile(file);
+    } catch {
+      if (seq !== selectionSeqRef.current) return;
       setSelectedFile(null);
-      setValidationError(verdict.reason);
-      return;
+      setValidationError("선택한 파일을 읽지 못했습니다. 파일 권한과 손상 여부를 확인해 주세요.");
     }
-    setSelectedFile(file);
   }
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
-    void inspectAndSelect(event.target.files?.[0]);
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    void inspectAndSelect(picked);
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
@@ -85,13 +96,26 @@ export function PdfUploadCard({
           />
         </label>
 
+        <input
+          ref={inputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          aria-label="PDF 파일 선택"
+          className="visually-hidden"
+          onChange={handleFileInputChange}
+        />
+
         <div
           className={`dropzone ${isDragging ? "dropzone-active" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
           }}
-          onDragLeave={() => setIsDragging(false)}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setIsDragging(false);
+            }
+          }}
           onDrop={handleDrop}
           onClick={() => inputRef.current?.click()}
           role="button"
@@ -103,14 +127,6 @@ export function PdfUploadCard({
             }
           }}
         >
-          <input
-            ref={inputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            aria-label="PDF 파일 선택"
-            className="visually-hidden"
-            onChange={handleFileInputChange}
-          />
           {selectedFile ? (
             <div className="selected-file">
               <strong>{selectedFile.name}</strong>
@@ -119,7 +135,7 @@ export function PdfUploadCard({
           ) : (
             <div className="dropzone-placeholder">
               <strong>PDF 파일을 여기에 끌어다 놓거나 클릭해 선택하세요</strong>
-              <span className="muted">.pdf 전용 · 최대 100 MiB · %PDF- 시그니처 사전 검증</span>
+              <span className="muted">.pdf 전용 · 최대 30 MiB · %PDF- 시그니처 사전 검증</span>
             </div>
           )}
         </div>

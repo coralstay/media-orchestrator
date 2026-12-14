@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import socket
 import time
 from collections.abc import Iterator
@@ -65,6 +66,10 @@ class CleanupBudget:  # ---- 1
         self._deadline = time.monotonic() + max(0.1, max_duration_seconds)
         self._used = 0
         self._exhausted = False
+
+    @property
+    def max_items(self) -> int:
+        return self._max_items
 
     @property
     def used(self) -> int:
@@ -172,7 +177,7 @@ class MaintenanceService:
     ) -> None:
         self._session_factory = session_factory
         self._locks = lock_service or DistributedLockService(session_factory)
-        self._owner = owner or socket.gethostname()
+        self._owner = owner or f"{socket.gethostname()}:{os.getpid()}"
         self._sqlite_lock = _sqlite_write_lock_for(session_factory.kw.get("bind"))
 
     @contextlib.contextmanager
@@ -233,6 +238,7 @@ class MaintenanceService:
                     select(DocumentJobRow)
                     .where(DocumentJobRow.state.in_(_ACTIVE_RUNNING_STATES), DocumentJobRow.updated_at < cutoff)
                     .order_by(DocumentJobRow.updated_at.asc())
+                    .limit(active_budget.max_items + 1)
                     .with_for_update()
                 )
                 candidates = list(session.scalars(stmt).all())
@@ -255,7 +261,8 @@ class MaintenanceService:
                     reaped_ids.append(row.job_id)
                 session.commit()
         finally:
-            self._locks.release("reap-stale-jobs", owner=self._owner, now=current)
+            release_at = _as_utc(now) if now is not None else datetime.now(UTC)
+            self._locks.release("reap-stale-jobs", owner=self._owner, now=release_at)
 
         return MaintenanceReport(True, len(reaped_ids), active_budget.exhausted, tuple(reaped_ids))
 
@@ -281,6 +288,7 @@ class MaintenanceService:
                     select(DocumentJobRow)
                     .where(DocumentJobRow.state.in_(_TERMINAL_STATES), DocumentJobRow.updated_at < cutoff)
                     .order_by(DocumentJobRow.updated_at.asc())
+                    .limit(active_budget.max_items + 1)
                     .with_for_update()
                 )
                 for row in session.scalars(stmt).all():
@@ -302,7 +310,8 @@ class MaintenanceService:
                     )
                 session.commit()
         finally:
-            self._locks.release("purge-expired-jobs", owner=self._owner, now=current)
+            release_at = _as_utc(now) if now is not None else datetime.now(UTC)
+            self._locks.release("purge-expired-jobs", owner=self._owner, now=release_at)
 
         return MaintenanceReport(True, len(purged_ids), active_budget.exhausted, tuple(purged_ids))
 

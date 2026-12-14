@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 import uuid
 from pathlib import Path
 from typing import Annotated
@@ -138,7 +139,7 @@ def _require_job_row(repo: DocumentJobRepository, job_id: str, trace_id: str) ->
 
 
 def _sanitize_upload_filename(raw_name: str | None) -> str:
-    candidate = Path(raw_name or "document.pdf").name.strip()
+    candidate = unicodedata.normalize("NFC", Path(raw_name or "document.pdf").name.strip())
     cleaned = "".join(ch for ch in candidate if ch.isprintable() and ch not in {"/", "\\", "\x00"})
     return cleaned[:200] or "document.pdf"
 
@@ -147,17 +148,20 @@ async def _read_bounded_upload(upload: UploadFile, max_bytes: int, trace_id: str
     """256KiB 청크 단위로 용량 상한을 지키며 업로드 바이트를 읽고 PDF 매직 헤더를 확인한다."""
     chunks: list[bytes] = []
     total = 0
-    while piece := await upload.read(256 * 1024):
-        total += len(piece)
-        if total > max_bytes:
-            raise ProblemDetailError(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                title="Payload Too Large",
-                error_code="DOC_FILE_TOO_LARGE",
-                detail=f"업로드 용량이 허용 상한({max_bytes} 바이트)을 초과했습니다.",
-                trace_id=trace_id,
-            )
-        chunks.append(piece)
+    try:
+        while piece := await upload.read(256 * 1024):
+            total += len(piece)
+            if total > max_bytes:
+                raise ProblemDetailError(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    title="Payload Too Large",
+                    error_code="DOC_FILE_TOO_LARGE",
+                    detail=f"업로드 용량이 허용 상한({max_bytes} 바이트)을 초과했습니다.",
+                    trace_id=trace_id,
+                )
+            chunks.append(piece)
+    finally:
+        await upload.close()
     data = b"".join(chunks)
     if not data:
         raise ProblemDetailError(
@@ -299,7 +303,7 @@ def _store_and_create_idempotent_job(
                 options=options,
                 idempotency_key=normalized_key,
                 idempotency_request_hash=_compute_idempotency_fingerprint(sha256, options),
-                initial_state=DocumentJobState.ACCEPTED,
+                initial_state=DocumentJobState.QUEUED,
             )
         )
     except IdempotencyConflictError as exc:
@@ -324,12 +328,21 @@ async def submit_document_job(  # ---- 2
     file: Annotated[UploadFile, File(description="처리할 PDF 문서 파일")],
     form: Annotated[SubmitDocumentForm, Depends()],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
-    _principal: Annotated[str, Depends(require_client_scope)] = "anonymous",
+    principal: Annotated[str, Depends(require_client_scope)] = "anonymous",
     container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
 ) -> DocumentJobResponse:
     """PDF 문서를 검증·저장하고 멱등 등록 후 비동기 처리 큐에 적재한다."""
     trace_id = getattr(request.state, "trace_id", new_trace_id())
     response.headers["X-Trace-Id"] = trace_id
+    is_admin_caller = principal == "admin" or principal.startswith("admin:")
+    if not form.reject_dangerous_pdf and not container.settings.allow_unsafe_pdf_override and not is_admin_caller:
+        raise ProblemDetailError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            title="Security Policy Locked",
+            error_code="DOC_UNSAFE_PDF_POLICY_LOCKED",
+            detail="보안 정책상 위험 PDF 검사(reject_dangerous_pdf)는 비활성화할 수 없습니다.",
+            trace_id=trace_id,
+        )
     normalized_key = _normalize_idempotency_key(idempotency_key, trace_id)
     raw_bytes = await _read_bounded_upload(file, container.settings.max_upload_bytes, trace_id)
 
@@ -348,12 +361,15 @@ async def submit_document_job(  # ---- 2
 
     job_id = persisted_row.job_id
     target_queue = "document.vlm" if form.vlm_backend != VlmBackend.NONE else "document.ingest"
-    _enqueue_or_raise_503(container.dispatcher, job_id=job_id, trace_id=trace_id, queue=target_queue)
-    queued_row = container.repo.transition_state(job_id, DocumentJobState.QUEUED)
+    try:
+        _enqueue_or_raise_503(container.dispatcher, job_id=job_id, trace_id=trace_id, queue=target_queue)
+    except ProblemDetailError:
+        container.repo.delete_unstarted_job(job_id)
+        raise
     get_metrics().jobs_submitted.labels(extractor=form.extractor.value, vlm_backend=form.vlm_backend.value).inc()
     _LOG.info("document_job_queued", job_id=job_id, trace_id=trace_id, queue=target_queue, bytes=len(raw_bytes))
     response.headers["Location"] = f"/v1/documents/jobs/{job_id}"
-    return present_job_response(queued_row, container.repo, response=response)
+    return present_job_response(persisted_row, container.repo, response=response)
 
 
 @router.get("/jobs", response_model=DocumentJobListResponse, summary="도큐먼트 작업 목록 조회 (RFC 8288 Link 페이지네이션)")
@@ -443,7 +459,16 @@ def download_document_artifact(
     if matches_if_none_match(if_none_match, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=common_headers)
 
-    data = container.storage.get_bytes(artifact.storage_key)
+    try:
+        data = container.storage.get_bytes(artifact.storage_key)
+    except FileNotFoundError as exc:
+        raise ProblemDetailError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            title="Artifact Blob Missing",
+            error_code="DOC_STORAGE_BLOB_MISSING",
+            detail="산출물 객체가 스토리지에서 만료되었거나 존재하지 않습니다.",
+            trace_id=trace_id,
+        ) from exc
     media_type, filename = ARTIFACT_CONTENT_TYPES[output_format]
     common_headers["Content-Disposition"] = f'attachment; filename="{filename}"'
     return Response(content=data, media_type=media_type, headers=common_headers)
@@ -466,8 +491,18 @@ def download_repro_bundle(
             detail="이 작업에 대한 실패 재현 번들이 존재하지 않습니다.",
             trace_id=getattr(request.state, "trace_id", ""),
         )
+    try:
+        bundle_bytes = container.storage.get_bytes(repro.storage_key)
+    except FileNotFoundError as exc:
+        raise ProblemDetailError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            title="Repro Bundle Blob Missing",
+            error_code="DOC_STORAGE_BLOB_MISSING",
+            detail="실패 재현 번들 객체가 스토리지에서 만료되었거나 존재하지 않습니다.",
+            trace_id=getattr(request.state, "trace_id", ""),
+        ) from exc
     return Response(
-        content=container.storage.get_bytes(repro.storage_key),
+        content=bundle_bytes,
         media_type="application/gzip",
         headers={
             "Content-Disposition": f'attachment; filename="{job_id}_repro_bundle.tar.gz"',
@@ -519,7 +554,7 @@ def redrive_dead_letter_job(
             trace_id=trace_id,
         ) from exc
     queue = "document.vlm" if updated.vlm_backend != VlmBackend.NONE.value else "document.ingest"
-    container.dispatcher.enqueue_document_job(job_id=job_id, trace_id=trace_id, queue=queue)
+    _enqueue_or_raise_503(container.dispatcher, job_id=job_id, trace_id=trace_id, queue=queue)
     response.headers["Location"] = f"/v1/documents/jobs/{job_id}"
     return present_job_response(updated, container.repo, response=response)
 

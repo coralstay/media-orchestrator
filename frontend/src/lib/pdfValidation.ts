@@ -12,7 +12,7 @@
 // [확인] frontend/src/__tests__/pdfValidation.test.ts 단위 테스트로 검증한다.
 // [한계] 최종 보안 검사(악성 PDF 태그·압축 폭탄)는 백엔드 Stage 0 preflight.py가 신뢰 경계로 수행한다.
 
-export const MAX_PDF_BYTES = 100 * 1024 * 1024;
+export const MAX_PDF_BYTES = 30 * 1024 * 1024;
 
 export interface PdfValidationResult {
   valid: boolean;
@@ -58,7 +58,7 @@ export function validatePdfMetadata(file: File): PdfValidationResult {
     return { valid: false, reason: "빈 파일(0 바이트)은 업로드할 수 없습니다." };
   }
   if (file.size > MAX_PDF_BYTES) {
-    return { valid: false, reason: "파일 크기가 허용 상한(100 MiB)을 초과했습니다." };
+    return { valid: false, reason: "파일 크기가 허용 상한(30 MiB)을 초과했습니다." };
   }
   return { valid: true, reason: null };
 }

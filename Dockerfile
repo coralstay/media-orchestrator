@@ -8,28 +8,27 @@ RUN npm ci
 COPY frontend ./
 RUN npm run build
 
-# ── Stage 1: 의존성 설치 및 빌드 전용 도구(pip·setuptools) 제거 ────────────────────
+# ── Stage 1: uv.lock 고정 의존성 설치 및 빌드 전용 도구 제거 ──────────────────────
 FROM python:3.14-slim AS builder
+COPY --from=ghcr.io/astral-sh/uv:0.7.12 /uv /usr/local/bin/uv
 
-ENV PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /build
 
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY contracts ./contracts
 COPY document-core ./document-core
 COPY platform ./platform
 COPY gateway-fastapi ./gateway-fastapi
 COPY worker-document ./worker-document
 
-# 런타임 공격 표면과 빌드 도구 CVE(setuptools/pip)를 제거해 Trivy 0-CVE 이미지를 만든다.
-RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip \
-    && /opt/venv/bin/pip install ".[backend]" \
-    && /opt/venv/bin/pip uninstall -y pip setuptools
+# uv.lock 기준으로 버전 고정 설치 후 비루트 런타임으로 복사해 재현성과 Trivy 0-CVE를 동시에 확보한다.
+RUN uv sync --frozen --no-dev --extra backend --no-editable --no-cache
 
 # ── Stage 2: 최소 권한(UID 10001) 비루트 런타임 이미지 ──────────────────────────────
 FROM python:3.14-slim AS runtime

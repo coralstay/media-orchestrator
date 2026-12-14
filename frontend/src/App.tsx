@@ -10,8 +10,8 @@
 // [왜] 백엔드 REST 계약과 3개 화면 컴포넌트(업로드·결과·이력) 사이의 상태와 폴링 수명주기를 한곳에서 명확히 관리한다.
 // [동작] /readyz 상태 확인, PDF 제출, 1.5초 간격 조건부 GET 폴링(429 Retry-After 존중), 완료 시 .pmd.md 자동 로드를 수행한다.
 // [확인] frontend/src/__tests__/App.test.tsx에서 전체 사용자 흐름을 검증한다.
-// [한계] API 키는 브라우저 탭 세션 메모리(React state)에만 보관해 새로고침 시 초기화된다.
-import { useCallback, useEffect, useState } from "react";
+// [한계] API 키는 브라우저 탭 sessionStorage에만 보관해 탭을 닫으면 자동 삭제된다.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { JobHistoryList } from "./components/JobHistoryList";
 import { JobResultPanel } from "./components/JobResultPanel";
 import { PdfUploadCard } from "./components/PdfUploadCard";
@@ -25,50 +25,96 @@ import {
 import { TERMINAL_STATES } from "./types/documentApi";
 import type { DocumentJob, ExtractorBackend, ReadinessStatus } from "./types/documentApi";
 
+const SESSION_API_KEY_STORAGE = "media_orch_api_key";
+
+function loadSessionApiKey(): string {
+  try {
+    return window.sessionStorage.getItem(SESSION_API_KEY_STORAGE) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function App() {
-  const [apiKey, setApiKey] = useState("");
+  const [apiKey, setApiKey] = useState(loadSessionApiKey);
   const [readiness, setReadiness] = useState<ReadinessStatus | null>(null);
   const [activeJob, setActiveJob] = useState<DocumentJob | null>(null);
   const [pmdText, setPmdText] = useState<string | null>(null);
   const [recentJobs, setRecentJobs] = useState<DocumentJob[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const pmdAbortRef = useRef<AbortController | null>(null);
+  const latestPmdJobIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    void fetchReadiness()
-      .then(setReadiness)
-      .catch(() => setReadiness({ ready: false, database: false, storage: false }));
+  const handleApiKeyChange = useCallback((nextKey: string) => {
+    setApiKey(nextKey);
+    try {
+      if (nextKey) {
+        window.sessionStorage.setItem(SESSION_API_KEY_STORAGE, nextKey);
+      } else {
+        window.sessionStorage.removeItem(SESSION_API_KEY_STORAGE);
+      }
+    } catch {
+      // sessionStorage가 차단된 프라이빗 모드에서도 메모리 상태로 정상 동작한다.
+    }
   }, []);
 
-  const refreshHistory = useCallback(async () => {
-    try {
-      const list = await listRecentJobs(apiKey, 10);
-      setRecentJobs(list.items);
-    } catch {
-      // 인증 키 미입력(401) 상태에서는 이력 오류 배너를 띄우지 않고 조용히 대기한다.
-    }
-  }, [apiKey]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchReadiness(controller.signal)
+      .then(setReadiness)
+      .catch((err) => {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+          setReadiness({ ready: false, database: false, storage: false });
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  const refreshHistory = useCallback(
+    async (reportError = false) => {
+      try {
+        const list = await listRecentJobs(apiKey, 10);
+        setRecentJobs(list.items);
+      } catch (err) {
+        if (reportError) {
+          setGlobalError(err instanceof Error ? err.message : "작업 목록 조회에 실패했습니다.");
+        }
+      }
+    },
+    [apiKey],
+  );
 
   const loadPortableMarkdown = useCallback(
     async (job: DocumentJob) => {
+      pmdAbortRef.current?.abort();
+      latestPmdJobIdRef.current = job.job_id;
       if (job.state !== "succeeded" || !job.artifacts.portable_markdown) {
         setPmdText(null);
         return;
       }
+      const controller = new AbortController();
+      pmdAbortRef.current = controller;
+      setPmdText(null);
       try {
-        const text = await fetchArtifactText(job.job_id, "portable_markdown", apiKey);
-        setPmdText(text);
+        const text = await fetchArtifactText(job.job_id, "portable_markdown", apiKey, controller.signal);
+        if (latestPmdJobIdRef.current === job.job_id) {
+          setPmdText(text);
+        }
       } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setGlobalError(err instanceof Error ? err.message : "산출물 조회에 실패했습니다.");
       }
     },
     [apiKey],
   );
 
+  useEffect(() => () => pmdAbortRef.current?.abort(), []);
+
   const handleTerminalJob = useCallback(
     async (job: DocumentJob) => {
       await loadPortableMarkdown(job);
-      await refreshHistory();
+      await refreshHistory(false);
     },
     [loadPortableMarkdown, refreshHistory],
   );
@@ -95,7 +141,7 @@ export function App() {
       if (TERMINAL_STATES.has(created.state)) {
         await loadPortableMarkdown(created);
       }
-      await refreshHistory();
+      await refreshHistory(false);
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : "PDF 업로드에 실패했습니다.");
     } finally {
@@ -105,9 +151,19 @@ export function App() {
 
   function handleSelectHistoryJob(job: DocumentJob) {
     setGlobalError(null);
+    setPmdText(null);
     setActiveJob(job);
     void loadPortableMarkdown(job);
   }
+
+  const readinessClass =
+    readiness === null ? "badge-queued" : readiness.ready ? "badge-succeeded" : "badge-rejected";
+  const readinessLabel =
+    readiness === null
+      ? "상태 확인 중"
+      : readiness.ready
+        ? "시스템 정상 (DB · Storage)"
+        : "시스템 점검 필요 (DB · Storage 오류)";
 
   return (
     <div className="page-shell">
@@ -117,9 +173,7 @@ export function App() {
           <p className="muted">PDF 문서 → 포터블 마크다운(`pmd.v1`) 변환 스튜디오</p>
         </div>
         <div className="top-bar-actions">
-          <span className={`badge ${readiness?.ready ? "badge-succeeded" : "badge-queued"}`}>
-            {readiness?.ready ? "시스템 정상 (DB · Storage)" : "상태 확인 중"}
-          </span>
+          <span className={`badge ${readinessClass}`}>{readinessLabel}</span>
           <a href="/docs" className="btn-secondary">
             Swagger API 문서
           </a>
@@ -135,7 +189,7 @@ export function App() {
       <main className="main-grid">
         <PdfUploadCard
           apiKey={apiKey}
-          onApiKeyChange={setApiKey}
+          onApiKeyChange={handleApiKeyChange}
           submitting={submitting}
           onSubmitPdf={handleSubmitPdf}
         />
@@ -151,7 +205,7 @@ export function App() {
         jobs={recentJobs}
         activeJobId={activeJob?.job_id ?? null}
         onSelect={handleSelectHistoryJob}
-        onRefresh={() => void refreshHistory()}
+        onRefresh={() => void refreshHistory(true)}
       />
     </div>
   );

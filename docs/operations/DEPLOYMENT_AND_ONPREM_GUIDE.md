@@ -48,7 +48,7 @@ docker compose up -d
 ```
 
 - 기동 시 `migrate` 원샷 서비스가 `alembic -c platform/alembic.ini upgrade head`를 자동 실행한 뒤 `gateway`와 `worker`가 시작됩니다.
-- 모든 비밀 값(`POSTGRES_PASSWORD`, `RABBITMQ_DEFAULT_PASS`, `MINIO_ROOT_PASSWORD` 등)은 현장 전용 `.env` 파일로 주입하며 기본 비밀번호를 운영 환경에 그대로 두지 않습니다.
+- 모든 비밀 값(`POSTGRES_PASSWORD`, `RABBITMQ_PASS`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` 등)은 현장 전용 `.env` 파일로 주입하며 기본 비밀번호를 운영 환경에 그대로 두지 않습니다.
 
 ### 4단계: 현장 설치 자동 검수 (`acceptance_check.py`)
 
@@ -94,9 +94,9 @@ docker compose -f deploy/gpu/docker-compose.vllm.yml up -d
 ```
 
 백엔드 워커 환경 변수 설정:
-- `MEDIA_ORCH_VLLM_BASE_URL=http://<vllm-host>:8080/v1`
-- `MEDIA_ORCH_VLLM_MODEL=<서빙 모델명>`
+- `MEDIA_ORCH_VLLM_BASE_URL=http://<vllm-host>:8000` (Docker Compose 내부 네트워크 기준 `http://vllm:8000`, 호스트 포트 포워딩 시 `http://<vllm-host>:8001`; 끝 `/v1`은 클라이언트가 자동 처리)
 - `MEDIA_ORCH_VLLM_MAX_CONCURRENCY=4` (`RedisConcurrencyLimiter`가 전체 워커 풀의 동시 vLLM 요청 수를 이 상한으로 제한해 GPU OOM을 방지)
+- 서빙 모델명은 작업 제출 옵션 `DocumentProcessingOptions.vlm_model`(기본값 `Qwen/Qwen2.5-VL-7B-Instruct`)로 지정합니다.
 
 ---
 
@@ -122,8 +122,8 @@ terraform -chdir=deploy/gcp plan \
 
 ### 3.3 `GitHub Actions` 무키(`OIDC`) 자동 배포 준비
 
-1. `terraform apply` 출력값(`workload_identity_provider`, `runtime_service_account_email`)을 확인합니다.
+1. `terraform apply` 출력값(`workload_identity_provider`, `deployer_service_account_email`)을 확인합니다(런타임 전용 `runtime_service_account_email`과 최소 권한으로 분리됨).
 2. GitHub 저장소 `Settings → Secrets and variables → Actions → Variables`에 아래 저장소 변수(`vars.*`)를 등록합니다(정적 JSON 서비스 계정 키는 사용하지 않습니다).
-   - 필수 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT`
+   - 필수 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` (`deployer_service_account_email` 값)
    - 선택 변수(기본값 존재): `GCP_REGION` (`asia-northeast3`), `GCP_AR_REPO` (`media-orchestrator`), `GCP_CLOUD_RUN_SERVICE` (`media-orchestrator-gateway`)
-3. `main` 브랜치 푸시 또는 `.github/workflows/deploy.yml` 수동 실행(`workflow_dispatch`) 시 CI 게이트 통과 후 자동 배포되며, 배포 직후 `gcloud run services describe`로 조회한 서비스 URL과 `Secret Manager`(`media-orchestrator-client-api-key`)로 `deploy/onprem/acceptance_check.py` 자동 검수가 실행됩니다.
+3. `main` 브랜치 푸시 또는 `.github/workflows/deploy.yml` 수동 실행(`workflow_dispatch`) 시 CI 게이트 통과 후 자동 배포되며, 배포 직후 `Secret Manager`(`media-orchestrator-client-api-key` · `media-orchestrator-admin-api-key`)로 `deploy/onprem/acceptance_check.py` 자동 검수를 실행하고 실패 시 직전 정상 리비전으로 자동 롤백합니다.

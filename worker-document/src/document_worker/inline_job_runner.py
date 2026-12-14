@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import sys
+import time
 
 from document_worker.job_processor import DocumentJobProcessor
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
@@ -36,11 +37,19 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     configure_logging(service_name=f"{settings.service_name}-inline-worker", log_level=settings.log_level)
     repo = DocumentJobRepository(create_session_factory(create_db_engine(settings.database_url)))
-    if settings.database_url.startswith("sqlite"):
-        repo.ensure_schema()
-    storage = build_storage(settings)
-    processor = DocumentJobProcessor(settings=settings, repo=repo, storage=storage)
-    processor.process_job(job_id=job_id, trace_id=trace_id)
+    try:
+        if settings.database_url.startswith("sqlite"):
+            repo.ensure_schema()
+        storage = build_storage(settings)
+        processor = DocumentJobProcessor(settings=settings, repo=repo, storage=storage)
+        max_loops = max(1, settings.worker_max_retries + 1)
+        for _ in range(max_loops):
+            outcome = processor.process_job(job_id=job_id, trace_id=trace_id)
+            if not outcome.should_retry:
+                break
+            time.sleep(min(max(outcome.retry_delay_seconds, 0.2), 15.0))
+    finally:
+        repo.dispose()
     return 0
 
 

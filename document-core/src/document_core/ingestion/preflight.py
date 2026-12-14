@@ -92,7 +92,7 @@ def _check_regular_file_and_size(pdf_path: Path, max_file_bytes: int) -> int:
 
 _BOMB_SCAN_BYTES = 2_097_152
 _NESTED_FILTER_CHAIN_RE = re.compile(
-    rb"/Filter\s*\[(?:\s*/(?:FlateDecode|ASCIIHexDecode|ASCII85Decode|LZWDecode|RunLengthDecode)\b){5,}",
+    rb"/Filter\s*\[(?:\s*/(?:FlateDecode|Fl|ASCIIHexDecode|AHx|ASCII85Decode|A85|LZWDecode|LZW|RunLengthDecode|RL)\b){5,}",
     re.IGNORECASE,
 )
 

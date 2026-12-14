@@ -65,24 +65,33 @@ class PyPdfExtractor:
         """pypdf로 페이지별 텍스트를 추출해 ExtractedDocument를 반환한다."""
         _ = render_dir
         reader, is_encrypted = _open_pypdf_reader(pdf_path, options)
-        total_pages = len(reader.pages)
-        page_numbers = resolve_bounded_page_numbers(total_pages, options)
+        try:
+            total_pages = len(reader.pages)
+            page_numbers = resolve_bounded_page_numbers(total_pages, options)
 
-        extracted: list[ExtractedPage] = []
-        for page_number in page_numbers:
-            page = reader.pages[page_number - 1]
-            box = page.mediabox
-            text = normalize_nfc(normalize_line_endings(page.extract_text() or ""))
-            extracted.append(
-                ExtractedPage(
-                    page_number=page_number,
-                    width_pt=float(box.width),
-                    height_pt=float(box.height),
-                    text=text.strip(),
-                    has_images=bool(getattr(page, "images", ())),
-                    image_path=None,
+            extracted: list[ExtractedPage] = []
+            for page_number in page_numbers:
+                page = reader.pages[page_number - 1]
+                box = page.mediabox
+                text = normalize_nfc(normalize_line_endings(page.extract_text() or ""))
+                extracted.append(
+                    ExtractedPage(
+                        page_number=page_number,
+                        width_pt=float(box.width),
+                        height_pt=float(box.height),
+                        text=text.strip(),
+                        has_images=bool(getattr(page, "images", ())),
+                        image_path=None,
+                    )
                 )
-            )
+        except CorruptedDocumentError:
+            raise
+        except Exception as exc:
+            raise CorruptedDocumentError(
+                f"pypdf 페이지 추출에 실패했습니다: {exc}",
+                error_code="DOC_PYPDF_EXTRACT_FAILED",
+                stage="extract",
+            ) from exc
         return ExtractedDocument(
             total_pages=total_pages,
             pages=tuple(extracted),

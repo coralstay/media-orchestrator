@@ -86,6 +86,18 @@ def create_celery_app(settings: PlatformSettings | None = None) -> Celery:
         worker_prefetch_multiplier=1,
         worker_max_tasks_per_child=100,
         broker_connection_retry_on_startup=True,
+        beat_schedule={
+            "reap-stale-running-jobs": {
+                "task": "document_worker.reap_stale_jobs",
+                "schedule": 300.0,
+                "options": {"queue": "document.ingest"},
+            },
+            "purge-expired-terminal-jobs": {
+                "task": "document_worker.purge_expired_jobs",
+                "schedule": 86400.0,
+                "options": {"queue": "document.ingest"},
+            },
+        },
     )
     return app
 

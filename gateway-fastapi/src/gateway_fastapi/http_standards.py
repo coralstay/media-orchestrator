@@ -184,13 +184,14 @@ def _authorize_presented_role(
     *,
     is_admin: bool,
     is_client: bool,
+    key_fingerprint: str,
     required_role: str,
     trace_id: str,
 ) -> str:
-    """검증된 키 역할과 요구 권한(`client` vs `admin`)을 대조해 주체 역할을 반환한다."""
+    """검증된 키 역할과 요구 권한(`client` vs `admin`)을 대조해 감사 추적 가능한 주체 식별자를 반환한다."""
     if required_role == "admin":
         if is_admin:
-            return "admin"
+            return f"admin:{key_fingerprint}"
         if is_client:
             raise ProblemDetailError(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -200,7 +201,8 @@ def _authorize_presented_role(
                 trace_id=trace_id,
             )
     elif is_client:
-        return "admin" if is_admin else "client"
+        role_prefix = "admin" if is_admin else "client"
+        return f"{role_prefix}:{key_fingerprint}"
 
     raise ProblemDetailError(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -238,22 +240,30 @@ def enforce_api_auth(  # ---- 4
 
     is_admin = _constant_time_in(presented, admin_keys)
     is_client = is_admin or _constant_time_in(presented, client_keys)
+    key_fingerprint = hashlib.sha256(presented.encode("utf-8")).hexdigest()[:8]
     return _authorize_presented_role(
         is_admin=is_admin,
         is_client=is_client,
+        key_fingerprint=key_fingerprint,
         required_role=required_role,
         trace_id=trace_id,
     )
 
 
-def resolve_rate_limit_identity(request: Request) -> str:
-    """API 키 해시 또는 앞단 프록시 클라이언트 IP로 속도 제한 식별자를 산출한다."""
+def resolve_rate_limit_identity(request: Request, settings: PlatformSettings | None = None) -> str:
+    """검증된 API 키 해시 또는 신뢰 프록시 우측 끝 IP로 속도 제한 식별자를 산출한다."""
     credential = _extract_presented_credential(request)
     if credential:
-        return f"key:{hashlib.sha256(credential.encode('utf-8')).hexdigest()[:16]}"
-    forwarded = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
-    if forwarded:
-        return f"ip:{forwarded}"
+        if settings is None:
+            return f"key:{hashlib.sha256(credential.encode('utf-8')).hexdigest()[:16]}"
+        known_keys = settings.parsed_admin_keys() + settings.parsed_client_keys()
+        if known_keys and _constant_time_in(credential, known_keys):
+            return f"key:{hashlib.sha256(credential.encode('utf-8')).hexdigest()[:16]}"
+
+    forwarded_parts = [part.strip() for part in (request.headers.get("X-Forwarded-For") or "").split(",") if part.strip()]
+    if forwarded_parts:
+        # 맨 왼쪽 값은 클라이언트가 임의 위조 가능하므로 앞단 신뢰 프록시가 추가한 우측 끝 주소를 사용한다.
+        return f"ip:{forwarded_parts[-1]}"
     host = request.client.host if request.client else "unknown"
     return f"ip:{host}"
 
@@ -293,7 +303,11 @@ class SlidingWindowRateLimiter:
         for key in stale:
             self._buckets.pop(key, None)
         if len(self._buckets) >= self._max_identities:
-            self._buckets.clear()
+            # 전체 초기화(clear) 대신 가장 오래된 25% 항목만 축출해 스푸핑 홍수 공격으로 정상 사용자 제한이 풀리지 않게 막는다.
+            drop_count = max(1, self._max_identities // 4)
+            oldest = sorted(self._buckets.items(), key=lambda item: item[1][-1] if item[1] else 0.0)[:drop_count]
+            for key, _ in oldest:
+                self._buckets.pop(key, None)
 
 
 # ======== 노트 ========

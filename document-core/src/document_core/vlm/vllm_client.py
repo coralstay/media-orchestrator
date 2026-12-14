@@ -73,7 +73,14 @@ def _build_chat_payload(
     }
 
 
-def _extract_choice_text(payload: dict[str, Any]) -> str:
+def _extract_choice_text(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        raise InferenceBoundaryError(
+            "vLLM 응답 본문이 JSON 객체 형식이 아닙니다.",
+            error_code="VLM_INVALID_JSON",
+            category=ErrorCategory.TRANSIENT,
+            stage="vlm",
+        )
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices:
         raise InferenceBoundaryError(
@@ -83,7 +90,11 @@ def _extract_choice_text(payload: dict[str, Any]) -> str:
             stage="vlm",
         )
     message = choices[0].get("message", {}) if isinstance(choices[0], dict) else {}
-    content = message.get("content", "")
+    if not isinstance(message, dict):
+        return ""
+    content = message.get("content")
+    if content is None:
+        return ""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -209,10 +220,16 @@ class VllmOpenAiClient:  # ---- 2
                 stage="vlm",
             ) from exc
 
-        text = _extract_choice_text(body)
+        try:
+            text = _extract_choice_text(body)
+        except InferenceBoundaryError:
+            if self.circuit_breaker is not None:
+                self.circuit_breaker.record_transient_failure()
+            raise
         if self.circuit_breaker is not None:
             self.circuit_breaker.record_success()
-        usage = body.get("usage", {}) if isinstance(body, dict) else {}
+        raw_usage = body.get("usage") if isinstance(body, dict) else None
+        usage = raw_usage if isinstance(raw_usage, dict) else {}
         prompt_tokens = int(usage.get("prompt_tokens", 0) or 0)
         completion_tokens = int(usage.get("completion_tokens", 0) or 0)
         total_tokens = int(usage.get("total_tokens", prompt_tokens + completion_tokens) or 0)
@@ -236,7 +253,8 @@ class VllmOpenAiClient:  # ---- 2
         if self.circuit_breaker is not None:
             self.circuit_breaker.ensure_allowed()
 
-        endpoint = f"{self.base_url.rstrip('/')}/v1/chat/completions"
+        base = self.base_url.rstrip("/").removesuffix("/v1")
+        endpoint = f"{base}/v1/chat/completions"
         payload = _build_chat_payload(
             model=self.model,
             prompt=prompt,

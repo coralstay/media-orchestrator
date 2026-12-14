@@ -140,6 +140,7 @@ def test_distributed_lock_shedlock_pattern_allows_single_winner_and_reacquire_af
     assert locks.try_acquire("reap-stale-jobs", owner="worker-late", ttl_seconds=60, now=fixed_now + timedelta(seconds=61))
     locks.release("reap-stale-jobs", owner="worker-late", now=fixed_now + timedelta(seconds=62))
     assert locks.try_acquire("reap-stale-jobs", owner="worker-next", ttl_seconds=60, now=fixed_now + timedelta(seconds=63))
+    engine.dispose()
 
 
 @pytest.mark.unit
@@ -208,6 +209,7 @@ def test_maintenance_reaps_stale_zombie_jobs_and_purges_expired_jobs_within_budg
     audits = repo.list_admin_audit_logs(limit=10)
     actions = {entry.action for entry in audits}
     assert {"REAP_STALE_JOB", "PURGE_EXPIRED_JOBS"} <= actions
+    engine.dispose()
 
 
 @pytest.mark.slice
@@ -255,5 +257,5 @@ def test_admin_redrive_records_atomic_audit_log_and_exposes_admin_audit_endpoint
         assert len(items) == 1
         assert items[0]["action"] == "REDRIVE_JOB"
         assert items[0]["target_id"] == job_id
-        assert items[0]["actor_principal"] == "admin"
+        assert items[0]["actor_principal"].startswith("admin:")
         assert items[0]["reason"] == "manual recovery"

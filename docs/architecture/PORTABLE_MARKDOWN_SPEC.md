@@ -101,7 +101,7 @@ generated_at_utc: "2026-12-14T00:00:00+00:00"
 
 | `artifact_name` | 저장 파일명 | Content-Type | 주요 소비자 | 용도 |
 | :--- | :--- | :--- | :--- | :--- |
-| `pmd` | `document.pmd.md` | `text/markdown; charset=utf-8` | 사람 검수자, 위키, LLM 입력 | **1차 표준 산출물**. 어디로 옮겨도 깨지지 않는 자족적 마크다운 |
+| `portable_markdown` | `document.pmd.md` | `text/markdown; charset=utf-8` | 사람 검수자, 위키, LLM 입력 | **1차 표준 산출물**. 어디로 옮겨도 깨지지 않는 자족적 마크다운 |
 | `json` | `document.json` | `application/json` | 백엔드 연동 시스템 | 페이지별 텍스트, 구조화 문단, 품질 규칙(`R1~R9`) 상세 점수 포함 정본 JSON |
 | `chunks` | `chunks.jsonl` | `application/x-ndjson` | 벡터 데이터베이스, 검색 증강 생성(`RAG`) | 페이지·섹션·문자 오프셋 메타데이터가 붙은 줄 단위 JSON 청크 |
 | `report` | `report.json` | `application/json` | 품질 감사, 운영 지표 대시보드 | 처리 시간, 단계별 지연, 페이지 통과율, 포터블 마크다운 검증 결과 요약 |

@@ -25,7 +25,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-REQUIRED_PORTS = (8000, 5432, 5672, 6379, 9000, 9090)
+REQUIRED_PORTS = (8000, 5432, 5672, 15672, 6379, 9000, 9001, 9090, 9093)
 
 
 def _check_command(cmd: list[str]) -> tuple[bool, str]:

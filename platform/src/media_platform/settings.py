@@ -89,7 +89,11 @@ class PlatformSettings(BaseSettings):  # ---- 1
     client_api_keys: str = ""
     admin_api_keys: str = ""
     internal_service_token: str = ""
+    metrics_require_auth: bool = True
+    allow_unsafe_pdf_override: bool = False
     rate_limit_requests_per_minute: int = Field(default=0, ge=0, le=10000)
+    worker_metrics_port: int = Field(default=9100, ge=0, le=65535)
+    inline_max_concurrency: int = Field(default=2, ge=1, le=32)
 
     # HTTP/3(QUIC, RFC 9114) Alt-Svc 광고, 정적 웹 UI 디렉터리 및 내부 gRPC 바인딩
     http3_alt_svc: str = ""

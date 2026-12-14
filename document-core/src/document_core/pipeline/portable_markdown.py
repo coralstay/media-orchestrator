@@ -63,8 +63,16 @@ class PortableMarkdownReport:
 
 
 def _escape_yaml_scalar(value: str) -> str:
-    safe = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").strip()
+    normalized = normalize_nfc(normalize_line_endings(value))
+    safe = normalized.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").strip()
     return f'"{safe}"'
+
+
+def _balance_markdown_fences(body: str) -> str:
+    """원문 PDF에 홀수 개 코드 펜스(```)가 들어있어도 PMD 불변식을 깨지 않도록 닫힘 펜스를 보정한다."""
+    if (len(_FENCE_LINE_RE.findall(body)) % 2) != 0:
+        return f"{body}\n```"
+    return body
 
 
 def render_portable_markdown(document: CanonicalDocument) -> str:  # ---- 1
@@ -87,6 +95,7 @@ def render_portable_markdown(document: CanonicalDocument) -> str:  # ---- 1
     body = normalize_nfc(normalize_line_endings(document.markdown)).strip()
     # 호스트 절대 경로가 우발적으로 본문에 남지 않도록 차단 정화한다.
     body = _HOST_ABSOLUTE_PATH_RE.sub("<redacted-host-path>", body)
+    body = _balance_markdown_fences(body)
     return "\n".join(frontmatter_lines) + "\n\n" + body + "\n"
 
 

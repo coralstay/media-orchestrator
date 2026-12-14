@@ -15,11 +15,12 @@
 """2단 비전 언어 모델 포트, 추론 클라이언트 어댑터 및 파이프라인 패키지."""
 from document_core.vlm.mock_client import MockVlmClient
 from document_core.vlm.ports import GeminiVlmClient, VlmCallResult, VlmClient
-from document_core.vlm.vllm_client import VllmOpenAiClient
+from document_core.vlm.vllm_client import VllmCircuitBreaker, VllmOpenAiClient
 
 __all__ = [
     "GeminiVlmClient",
     "MockVlmClient",
+    "VllmCircuitBreaker",
     "VllmOpenAiClient",
     "VlmCallResult",
     "VlmClient",

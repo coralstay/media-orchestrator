@@ -16,6 +16,9 @@
 """공용 외부 HTTP 게이트웨이 FastAPI 애플리케이션 팩토리."""
 from __future__ import annotations
 
+import re
+import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -24,11 +27,13 @@ from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from gateway_fastapi.http_standards import (
     ProblemDetailError,
     SlidingWindowRateLimiter,
     build_problem_response,
+    enforce_api_auth,
     format_link_header,
     resolve_rate_limit_identity,
 )
@@ -46,10 +51,14 @@ from media_platform.observability import (
     new_trace_id,
     render_prometheus_metrics,
 )
-from media_platform.settings import DispatchMode, PlatformSettings, get_settings
+from media_platform.settings import AuthMode, DispatchMode, PlatformSettings, get_settings
 from media_platform.storage import StoragePort, build_storage
 
 __all__ = ["create_app", "create_default_container"]
+
+_SAFE_TRACE_ID_RE = re.compile(r"[^A-Za-z0-9._-]")
+_MULTIPART_OVERHEAD_BYTES = 2 * 1024 * 1024
+_READYZ_CACHE_TTL_SECONDS = 5.0
 
 
 def create_default_container(settings: PlatformSettings | None = None) -> GatewayContainer:
@@ -62,7 +71,7 @@ def create_default_container(settings: PlatformSettings | None = None) -> Gatewa
     storage: StoragePort = build_storage(cfg)
     dispatcher: TaskDispatcherPort
     if cfg.dispatch_mode == DispatchMode.INLINE:
-        dispatcher = InlineSubprocessTaskDispatcher()
+        dispatcher = InlineSubprocessTaskDispatcher(max_concurrency=cfg.inline_max_concurrency)
     else:
         dispatcher = CeleryTaskDispatcher(
             broker_url=cfg.broker_url,
@@ -84,8 +93,9 @@ def _register_rfc9457_exception_handlers(app: FastAPI) -> None:
             headers=exc.headers,
         )
 
+    @app.exception_handler(StarletteHTTPException)
     @app.exception_handler(HTTPException)
-    async def handle_http_exception(request: Request, exc: HTTPException) -> Response:
+    async def handle_http_exception(request: Request, exc: StarletteHTTPException) -> Response:
         detail_text = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
         return build_problem_response(
             request=request,
@@ -133,24 +143,92 @@ def _apply_common_headers(
         response.headers["Alt-Svc"] = http3_alt_svc
 
 
+def _sanitize_trace_id(raw_value: str | None) -> str:
+    cleaned = _SAFE_TRACE_ID_RE.sub("", (raw_value or "").strip())[:64]
+    return cleaned or new_trace_id()
+
+
+def _parse_content_length(request: Request) -> int | None:
+    raw = (request.headers.get("Content-Length") or "").strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def _wrap_bounded_receive(request: Request, *, max_body_bytes: int, max_upload_bytes: int, trace_id: str) -> None:
+    """멀티파트 파싱 전 ASGI 수신 스트림의 누적 바이트 상한을 강제해 메모리/tmpfs 고갈을 차단한다."""
+    original_receive = request._receive
+    received = 0
+
+    async def _bounded_receive() -> dict[str, object]:
+        nonlocal received
+        message = await original_receive()
+        if message.get("type") == "http.request":
+            body = message.get("body", b"")
+            if isinstance(body, (bytes, bytearray)):
+                received += len(body)
+                if received > max_body_bytes:
+                    raise ProblemDetailError(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        title="Payload Too Large",
+                        error_code="DOC_FILE_TOO_LARGE",
+                        detail=f"요청 본문 용량이 허용 상한({max_upload_bytes} 바이트)을 초과했습니다.",
+                        trace_id=trace_id,
+                    )
+        return message
+
+    request._receive = _bounded_receive
+
+
 def _register_http_middleware(app: FastAPI, container: GatewayContainer) -> None:
-    """요청 추적 ID · 속도 제한(429) · RFC 9111/9114 및 보안 응답 헤더 미들웨어를 등록한다."""
+    """요청 추적 ID · 본문 상한(413) · 속도 제한(429) · RFC 9111/9114 및 보안 응답 헤더 미들웨어를 등록한다."""
     limit = container.settings.rate_limit_requests_per_minute
     rate_limiter = SlidingWindowRateLimiter(max_requests=limit) if limit > 0 else None
+    max_body_bytes = container.settings.max_upload_bytes + _MULTIPART_OVERHEAD_BYTES
 
     @app.middleware("http")
     async def trace_protocol_and_security_middleware(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        trace_id = (request.headers.get("X-Trace-Id") or "").strip()[:64] or new_trace_id()
+        trace_id = _sanitize_trace_id(request.headers.get("X-Trace-Id"))
         request.state.trace_id = trace_id
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(trace_id=trace_id, path=request.url.path, method=request.method)
 
+        content_length = _parse_content_length(request)
+        if request.method in {"POST", "PUT", "PATCH"} and content_length is not None and content_length > max_body_bytes:
+            too_large = build_problem_response(
+                request=request,
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                title="Payload Too Large",
+                error_code="DOC_FILE_TOO_LARGE",
+                detail=f"요청 본문 용량이 허용 상한({container.settings.max_upload_bytes} 바이트)을 초과했습니다.",
+                trace_id=trace_id,
+            )
+            _apply_common_headers(
+                too_large,
+                trace_id=trace_id,
+                http3_alt_svc=container.settings.http3_alt_svc,
+                is_https=_is_https_request(request),
+            )
+            return too_large
+        if request.method in {"POST", "PUT", "PATCH"}:
+            _wrap_bounded_receive(
+                request,
+                max_body_bytes=max_body_bytes,
+                max_upload_bytes=container.settings.max_upload_bytes,
+                trace_id=trace_id,
+            )
+
         rate_headers: dict[str, str] = {}
-        if rate_limiter is not None and request.url.path.startswith("/v1/documents"):
-            allowed, remaining, retry_after = rate_limiter.check(resolve_rate_limit_identity(request))
+        is_rate_limited_path = request.url.path.startswith("/v1/documents") or request.url.path == "/metrics"
+        if rate_limiter is not None and is_rate_limited_path:
+            identity = resolve_rate_limit_identity(request, container.settings)
+            allowed, remaining, retry_after = rate_limiter.check(identity)
             rate_headers = {
                 "X-RateLimit-Limit": str(rate_limiter.max_requests),
                 "X-RateLimit-Remaining": str(remaining),
@@ -214,17 +292,32 @@ def _register_system_routes(app: FastAPI, container: GatewayContainer) -> None:
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    readyz_lock = threading.Lock()
+    readyz_cache: dict[str, object] = {"expires": 0.0, "payload": None}
+
     @app.get("/readyz", tags=["ops"], summary="데이터베이스·스토리지 준비 상태 확인(Readiness)")
     def readyz(response: Response) -> dict[str, object]:
+        now = time.monotonic()
+        with readyz_lock:
+            cached_payload = readyz_cache["payload"]
+            if cached_payload is not None and now < float(readyz_cache["expires"]):
+                return dict(cached_payload)  # type: ignore[arg-type]
         db_ok = container.repo.healthcheck()
         storage_ok = container.storage.healthcheck()
         ready = db_ok and storage_ok
-        if not ready:
+        payload: dict[str, object] = {"ready": ready, "database": db_ok, "storage": storage_ok}
+        if ready:
+            with readyz_lock:
+                readyz_cache["payload"] = payload
+                readyz_cache["expires"] = now + _READYZ_CACHE_TTL_SECONDS
+        else:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"ready": ready, "database": db_ok, "storage": storage_ok}
+        return payload
 
-    @app.get("/metrics", tags=["ops"], summary="Prometheus 메트릭 노출")
-    def metrics() -> Response:
+    @app.get("/metrics", tags=["ops"], summary="Prometheus 메트릭 노출 (Zero Trust 모드 시 관리자 인증 필수)")
+    def metrics(request: Request) -> Response:
+        if container.settings.auth_mode == AuthMode.REQUIRED and container.settings.metrics_require_auth:
+            enforce_api_auth(request, container.settings, required_role="admin")
         body, content_type = render_prometheus_metrics()
         return Response(content=body, media_type=content_type)
 
@@ -244,10 +337,7 @@ def _build_lifespan(container: GatewayContainer) -> Callable[[FastAPI], AsyncIte
         try:
             yield
         finally:
-            engine = getattr(container.repo, "_session_factory", None)
-            bind = engine.kw.get("bind") if engine is not None else None
-            if bind is not None:
-                bind.dispose()
+            container.repo.dispose()
             log.info("gateway_stopped")
 
     return lifespan
@@ -263,7 +353,7 @@ def _register_frontend_static_routes(app: FastAPI, container: GatewayContainer) 
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
 
-    @app.get("/", include_in_schema=False)
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     def serve_frontend_index() -> FileResponse:
         return FileResponse(
             index_html,

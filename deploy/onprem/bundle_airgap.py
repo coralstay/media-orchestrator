@@ -63,7 +63,11 @@ def import_bundle(bundle_dir: Path) -> int:
     """SHA-256 체크섬을 대조한 뒤 폐쇄망 호스트 Docker 데몬에 이미지를 적재한다."""
     manifest_path = bundle_dir / "bundle-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    archive_path = bundle_dir / str(manifest["archive"])
+    resolved_dir = bundle_dir.resolve()
+    archive_path = (resolved_dir / str(manifest["archive"])).resolve()
+    if not archive_path.is_relative_to(resolved_dir):
+        print(f"경로 탈출(Path Traversal)이 감지되어 반입을 차단했습니다: {manifest['archive']}", file=sys.stderr)
+        return 1
     actual_sha = _sha256_file(archive_path)
     if actual_sha != manifest["sha256"]:
         print(f"체크섬 불일치! expected={manifest['sha256']} actual={actual_sha}", file=sys.stderr)

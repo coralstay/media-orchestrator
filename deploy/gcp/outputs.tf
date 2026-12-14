@@ -14,8 +14,13 @@ output "workload_identity_provider" {
 }
 
 output "runtime_service_account_email" {
-  description = "런타임·배포 공용 서비스 계정 이메일"
+  description = "Cloud Run 런타임 최소 권한 서비스 계정 이메일"
   value       = google_service_account.runtime.email
+}
+
+output "deployer_service_account_email" {
+  description = "GitHub Actions OIDC 배포 전용 서비스 계정 이메일(GCP_DEPLOY_SERVICE_ACCOUNT)"
+  value       = google_service_account.deployer.email
 }
 
 output "cloud_run_service_url" {

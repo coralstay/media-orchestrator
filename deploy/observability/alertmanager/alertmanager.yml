@@ -24,6 +24,16 @@ route:
       repeat_interval: 30m
 
 receivers:
+  # 고객사 운영 배포 시 실제 Slack/Mattermost/PagerDuty 웹훅 URL로 교체한다.
   - name: default-webhook
+    webhook_configs:
+      - url: "http://127.0.0.1:5001/alerts/default"
+        send_resolved: true
   - name: security-incident
+    webhook_configs:
+      - url: "http://127.0.0.1:5001/alerts/security"
+        send_resolved: true
   - name: oncall-critical
+    webhook_configs:
+      - url: "http://127.0.0.1:5001/alerts/critical"
+        send_resolved: true

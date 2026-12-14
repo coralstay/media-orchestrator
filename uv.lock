@@ -3,8 +3,8 @@ revision = 3
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.15' and platform_python_implementation == 'PyPy'",
 ]
 
@@ -997,10 +997,11 @@ wheels = [
 
 [[package]]
 name = "media-orchestrator"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
+    { name = "psutil" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pymupdf" },
@@ -1052,6 +1053,7 @@ requires-dist = [
     { name = "opentelemetry-sdk", marker = "extra == 'backend'", specifier = ">=1.30.0" },
     { name = "prometheus-client", marker = "extra == 'backend'", specifier = ">=0.21.1" },
     { name = "protobuf", marker = "extra == 'backend'", specifier = ">=5.29.0" },
+    { name = "psutil", specifier = ">=6.0.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'backend'", specifier = ">=3.2.4" },
     { name = "pydantic", specifier = ">=2.10.0" },
     { name = "pydantic-settings", specifier = ">=2.7.0" },

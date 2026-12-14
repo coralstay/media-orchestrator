@@ -41,9 +41,22 @@ function buildAuthHeaders(apiKey: string): Record<string, string> {
   return trimmed ? { "X-API-Key": trimmed } : {};
 }
 
+function parseRetryAfterSeconds(raw: string | null): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const numeric = Number.parseInt(trimmed, 10);
+  if (/^\d+$/.test(trimmed) && Number.isFinite(numeric)) {
+    return Math.max(1, numeric);
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    return Math.max(1, Math.ceil((dateMs - Date.now()) / 1000));
+  }
+  return null;
+}
+
 async function parseErrorResponse(response: Response): Promise<ApiRequestError> {
-  const retryRaw = response.headers.get("Retry-After");
-  const retryAfter = retryRaw ? Number.parseInt(retryRaw, 10) : null;
+  const retryAfter = parseRetryAfterSeconds(response.headers.get("Retry-After"));
   try {
     const body = (await response.json()) as Partial<ProblemDetail>;
     return new ApiRequestError(
@@ -54,12 +67,12 @@ async function parseErrorResponse(response: Response): Promise<ApiRequestError> 
         error_code: body.error_code,
         trace_id: body.trace_id,
       },
-      Number.isFinite(retryAfter) ? retryAfter : null,
+      retryAfter,
     );
   } catch {
     return new ApiRequestError(
       { status: response.status, detail: `요청 처리에 실패했습니다 (HTTP ${response.status}).` },
-      Number.isFinite(retryAfter) ? retryAfter : null,
+      retryAfter,
     );
   }
 }
@@ -71,9 +84,13 @@ function generateIdempotencyKey(): string {
   return `ui-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
-export async function fetchReadiness(): Promise<ReadinessStatus> {
-  const response = await fetch("/readyz");
-  return (await response.json()) as ReadinessStatus;
+export async function fetchReadiness(signal?: AbortSignal): Promise<ReadinessStatus> {
+  const response = await fetch("/readyz", { signal });
+  try {
+    return (await response.json()) as ReadinessStatus;
+  } catch {
+    return { ready: false, database: false, storage: false };
+  }
 }
 
 export interface SubmitPdfParams {
@@ -108,12 +125,13 @@ export async function pollDocumentJob(
   jobId: string,
   apiKey: string,
   currentEtag?: string,
+  signal?: AbortSignal,
 ): Promise<DocumentJob | null> {
   const headers: Record<string, string> = buildAuthHeaders(apiKey);
   if (currentEtag) {
     headers["If-None-Match"] = currentEtag;
   }
-  const response = await fetch(`/v1/documents/jobs/${encodeURIComponent(jobId)}`, { headers });
+  const response = await fetch(`/v1/documents/jobs/${encodeURIComponent(jobId)}`, { headers, signal });
   if (response.status === 304) {
     return null; // RFC 9110 조건부 GET: 상태 변경 없음
   }
@@ -123,9 +141,14 @@ export async function pollDocumentJob(
   return (await response.json()) as DocumentJob;
 }
 
-export async function listRecentJobs(apiKey: string, limit = 10): Promise<DocumentJobList> {
+export async function listRecentJobs(
+  apiKey: string,
+  limit = 10,
+  signal?: AbortSignal,
+): Promise<DocumentJobList> {
   const response = await fetch(`/v1/documents/jobs?limit=${limit}&offset=0`, {
     headers: buildAuthHeaders(apiKey),
+    signal,
   });
   if (!response.ok) {
     throw await parseErrorResponse(response);
@@ -137,10 +160,11 @@ export async function fetchArtifactText(
   jobId: string,
   format: OutputFormat,
   apiKey: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   const response = await fetch(
     `/v1/documents/jobs/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(format)}`,
-    { headers: buildAuthHeaders(apiKey) },
+    { headers: buildAuthHeaders(apiKey), signal },
   );
   if (!response.ok) {
     throw await parseErrorResponse(response);
@@ -165,5 +189,5 @@ export async function downloadBinaryEndpoint(
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(objectUrl);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }

@@ -32,4 +32,4 @@ services:
       SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
       SONAR_TELEMETRY_ENABLE: "false"
     ports:
-      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:${SONAR_PORT:-9002}:9000"

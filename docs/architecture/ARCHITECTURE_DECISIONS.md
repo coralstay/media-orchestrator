@@ -72,8 +72,8 @@ updated_date: '2026-12-14'
    - `worker-document/src/document_worker/process_isolation.py`가 작업 1건당 별도 하위 프로세스(`python -m document_worker.subprocess_runner`)를 띄우고 타임아웃과 `ru_maxrss` 최대 메모리 점유량을 감시합니다.
    - 실패는 반드시 3가지로 분류합니다:
      - **보안 거부(`SecurityRejectedError`)**: 재시도 금지 → 즉시 `rejected` + 실패 재현 번들 자동 업로드 + `document_security_blocks_total` 증가.
-     - **영구 오류(`PermanentProcessingError`)**: 재시도 금지 → 즉시 `dead_letter` + 실패 재현 번들 자동 업로드 + `DLQ` 기록.
-     - **일시 오류(`TransientProcessingError`)**: 지수 백오프 + 지터(`Exponential Backoff + Jitter`)로 최대 `max_attempts`회 재시도, 소진 시 `dead_letter` 승격.
+     - **영구 오류(`PermanentDocumentError`)**: 재시도 금지 → 즉시 `dead_letter` + 실패 재현 번들 자동 업로드 + `DLQ` 기록.
+     - **일시 오류(`TransientDocumentError`)**: 지수 백오프 + 지터(`Exponential Backoff + Jitter`)로 최대 `worker_max_retries`회 재시도, 소진 시 `dead_letter` 승격.
 3. **무엇으로 확인하는가 (`Verify`)**
    - `worker-document/tests/test_worker_processor.py`에서 정상·보안 거부·일시 오류 재시도·영구 오류 격리 경로를 모두 검증합니다.
 4. **어디까지이고 대가·한계는 무엇인가 (`Limit`)**
@@ -90,7 +90,7 @@ updated_date: '2026-12-14'
 3. **무엇으로 확인하는가 (`Verify`)**
    - `L3` 슬라이스 테스트는 `LocalFilesystemStorage`, `L5` 통합 테스트는 실제 `MinIO` 컨테이너, `L6` 종단간 테스트는 `docker-compose` 내 `MinIO`로 검증합니다.
 4. **어디까지이고 대가·한계는 무엇인가 (`Limit`)**
-   - 현재는 스트리밍 멀티파트 업로드 대신 최대 `50 MiB` 상한(`max_upload_bytes`) 내 메모리 버퍼 전송을 사용합니다. 수 기가바이트 초거대 스캔 파일 지원이 필요해지면 추후 청크 스트리밍 업로드 인터페이스를 추가합니다.
+   - 현재는 스트리밍 멀티파트 업로드 대신 `max_upload_bytes`(기본 `100 MiB`, Cloud Run 서버리스 환경은 HTTP/1.1 한계에 맞춰 `30 MiB`) 상한 내 바이트 버퍼 전송과 ASGI 사전 본문 크기 차단 미들웨어를 사용합니다. 수 기가바이트 초거대 스캔 파일 지원이 필요해지면 추후 청크 스트리밍 업로드 인터페이스를 추가합니다.
 
 ---
 

@@ -43,23 +43,26 @@ updated_date: '2026-12-14'
 - **원인 분석**:
   1. `dead_letter` 상태 작업을 조회하고 실패 재현 번들 존재 여부를 확인합니다.
      ```bash
-     curl -s http://127.0.0.1:8000/v1/documents/jobs/<job_id> | python3 -m json.tool
+     curl -s -H "X-API-Key: ${CLIENT_KEY}" http://127.0.0.1:8000/v1/documents/jobs/<job_id> | python3 -m json.tool
      ```
-  2. `GET /v1/documents/jobs/<job_id>/repro-bundle`로 `repro_bundle.tar.gz`를 내려받습니다.
+  2. `GET /v1/documents/jobs/<job_id>/repro-bundle`로 `<job_id>_repro_bundle.tar.gz`를 내려받습니다.
 - **코어 엔지니어 전달 절차 (`doc-repro`)**:
   1. 번들 무결성과 메타데이터(원본 해시, 엔진 버전, 옵션, 오류 코드, 스택 트레이스)를 먼저 확인합니다.
      ```bash
-     doc-repro inspect repro_<job_id>.tar.gz
+     doc-repro inspect <job_id>_repro_bundle.tar.gz
      ```
   2. 로컬 격리 환경에서 동일 실패가 재현되는지 검증한 뒤 번들과 `inspect` 출력을 코어 팀 이슈에 첨부합니다.
      ```bash
-     doc-repro replay repro_<job_id>.tar.gz
+     doc-repro replay <job_id>_repro_bundle.tar.gz
      ```
   3. (기밀 문서인 경우) 고객사 승인 없이 원본 PDF를 외부 반출하지 말고, 동일 결함을 재현하는 최소 합성 PDF를 만들어 전달합니다.
 - **우회책 및 재처리(`Redrive`)**:
-  - 일시 인프라 결함으로 잘못 격리된 작업이나 엔진 핫픽스 배포 후 재처리가 필요한 작업은 전용 엔드포인트로 안전하게 재투입합니다.
+  - 일시 인프라 결함으로 잘못 격리된 작업이나 엔진 핫픽스 배포 후 재처리가 필요한 작업은 관리자 키(`ADMIN_KEY`)와 낙관적 동시성 헤더(`If-Match`)를 함께 보내 안전하게 재투입합니다.
     ```bash
-    curl -X POST http://127.0.0.1:8000/v1/documents/jobs/<job_id>/redrive
+    curl -X POST \
+      -H "X-API-Key: ${ADMIN_KEY}" \
+      -H 'If-Match: "<현재-ETag>"' \
+      http://127.0.0.1:8000/v1/documents/jobs/<job_id>/redrive
     ```
 
 ---
@@ -72,7 +75,7 @@ updated_date: '2026-12-14'
   - `DocumentEngineLatencySpike` (단계별 처리 `p95` > 60초, 5분 지속)
 - **원인 분석**:
   1. `RabbitMQ` 관리 콘솔(`:15672`) 또는 CLI로 `document.ingest` · `document.vlm` 대기 메시지 수와 소비자 수를 확인합니다.
-  2. `document_stage_duration_seconds`의 `stage` 레이블(`preflight`, `extract`, `vlm`, `structure`, `render`) 중 어느 단계가 병목인지 특정합니다.
+  2. `document_stage_duration_seconds`의 `stage` 레이블(`preflight`, `extract`, `vlm_and_quality`, `quality_gate`, `structuring`) 중 어느 단계가 병목인지 특정합니다.
 - **즉시 우회책**:
   - 워커 수평 확장: `docker compose up -d --scale worker=4` (단, 호스트 CPU·메모리 및 `MEDIA_ORCH_VLLM_MAX_CONCURRENCY` 상한 내에서 증설).
   - 초장문 PDF가 큐를 점유 중이면 대용량 전용 큐 라우팅 또는 `max_pages` 상한 정책을 임시 적용합니다.

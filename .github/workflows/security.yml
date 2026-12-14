@@ -38,13 +38,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.14"
 
       - name: Static Security Threat Scan (Ruff Bandit S rules)
         run: |
-          uvx ruff check --select S contracts document-core platform gateway-fastapi worker-document deploy
+          uvx ruff check --select S contracts document-core platform gateway-fastapi worker-document deploy scripts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Frontend Dependency Audit (npm audit --audit-level=high)
+        working-directory: frontend
+        run: npm audit --audit-level=high
 
   iac-and-container-scan:
     runs-on: ubuntu-24.04
@@ -56,13 +64,13 @@ jobs:
         uses: bridgecrewio/checkov-action@v12
         with:
           directory: .
-          framework: terraform,dockerfile,github_actions
+          framework: terraform,dockerfile,kubernetes,github_actions
           soft_fail: true
 
       - name: Build Docker image for Trivy CVE scan
         run: docker build -t media-orchestrator:security-scan .
 
-      - name: Trivy Container & Filesystem Vulnerability Scan (SARIF)
+      - name: Trivy Container & Filesystem Vulnerability Scan (SARIF + fail on HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: media-orchestrator:security-scan
@@ -70,6 +78,7 @@ jobs:
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          exit-code: "1"
 
       - name: Upload Trivy SARIF to GitHub Security
         uses: github/codeql-action/upload-sarif@v4

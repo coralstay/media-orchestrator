@@ -47,3 +47,10 @@ def test_cost_guard_passes_under_limit_and_blocks_over_limit(tmp_path: Path) -> 
     ok, total = evaluate_infracost_report(fallback_file, max_monthly_usd=10.0)
     assert ok is True
     assert total == pytest.approx(6.0)
+
+    # 빈 보고서는 Fail-Closed로 차단해야 한다.
+    empty_file = tmp_path / "empty.json"
+    empty_file.write_text(json.dumps({"projects": []}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        evaluate_infracost_report(empty_file, max_monthly_usd=10.0)
+    assert main([str(empty_file), "--max-monthly-usd", "10.0"]) == 1

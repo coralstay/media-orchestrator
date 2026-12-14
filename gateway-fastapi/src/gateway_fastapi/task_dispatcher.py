@@ -118,15 +118,34 @@ class InMemoryTaskDispatcher:
 
 
 class InlineSubprocessTaskDispatcher:
-    """브로커 없는 서버리스 Cloud Run(min=0)용 비동기 격리 하위 프로세스 디스패처(ARCH-01 경계 유지)."""
+    """브로커 없는 서버리스 Cloud Run(min=0)용 동시성 제한·좀비 회수 포함 격리 하위 프로세스 디스패처."""
+
+    def __init__(self, *, max_concurrency: int = 2) -> None:
+        self._semaphore = threading.BoundedSemaphore(max(1, max_concurrency))
 
     def enqueue_document_job(self, *, job_id: str, trace_id: str, queue: str = "document.ingest") -> str:
         _ = queue
+        if not self._semaphore.acquire(blocking=False):
+            raise RuntimeError("인라인 작업 동시 실행 상한에 도달했습니다.")
         task_id = f"inline-{uuid.uuid4().hex[:12]}"
-        subprocess.Popen(  # noqa: S603
-            [sys.executable, "-m", "document_worker.inline_job_runner", job_id, trace_id],
-            close_fds=True,
-        )
+        try:
+            proc = subprocess.Popen(  # noqa: S603
+                [sys.executable, "-m", "document_worker.inline_job_runner", job_id, trace_id],
+                close_fds=True,
+            )
+        except Exception:
+            self._semaphore.release()
+            raise
+
+        def _reap_child() -> None:
+            try:
+                wait_fn = getattr(proc, "wait", None)
+                if callable(wait_fn):
+                    wait_fn()
+            finally:
+                self._semaphore.release()
+
+        threading.Thread(target=_reap_child, name=f"reap-{task_id}", daemon=True).start()
         return task_id
 
 

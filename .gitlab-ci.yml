@@ -15,12 +15,16 @@ stages:
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
 
+cache:
+  paths:
+    - .cache/pip
+
 lint_and_arch:
   stage: lint
   image: python:3.14-slim
   script:
     - pip install -e ".[backend,dev]"
-    - ruff check contracts document-core platform gateway-fastapi worker-document tests deploy
+    - ruff check contracts document-core platform gateway-fastapi worker-document tests deploy scripts
     - pytest -v -m arch
 
 unit_slice_contract:
@@ -28,11 +32,17 @@ unit_slice_contract:
   image: python:3.14-slim
   script:
     - pip install -e ".[backend,dev]"
-    - pytest -v -m "unit or slice or contract" --cov=document_core --cov=media_contracts --cov=media_platform --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-fail-under=80
+    - pytest -v -m "unit or arch or slice or contract" --cov=document_core --cov=media_contracts --cov=media_platform --cov=gateway_fastapi --cov=document_worker --cov-branch --cov-fail-under=80
+
+frontend_test_build:
+  stage: test
+  image: node:24-alpine
+  script:
+    - cd frontend && npm ci && npm run test && npm run build
 
 security_sast:
   stage: security
   image: python:3.14-slim
   script:
     - pip install ruff
-    - ruff check --select S contracts document-core platform gateway-fastapi worker-document deploy
+    - ruff check --select S contracts document-core platform gateway-fastapi worker-document deploy scripts

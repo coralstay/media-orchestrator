@@ -129,6 +129,7 @@ def _configure_sqlite_connection(dbapi_conn: Any, _connection_record: Any) -> No
     cursor = dbapi_conn.cursor()
     try:
         cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA busy_timeout=10000")
         cursor.execute("PRAGMA foreign_keys=ON")
     finally:
@@ -277,6 +278,21 @@ class DocumentJobRepository:  # ---- 2
             with self._write_guard():
                 Base.metadata.create_all(bind=self._engine)
 
+    def dispose(self) -> None:
+        """연결 풀의 SQLite/PostgreSQL 엔진 커넥션을 명시적으로 해제한다."""
+        if self._engine is not None:
+            self._engine.dispose()
+
+    def delete_unstarted_job(self, job_id: str) -> bool:
+        """브로커 발행 실패 시 아직 워커가 선점하지 않은 신규 작업을 보상 삭제한다."""
+        with self._write_guard(), self._session_factory() as session:
+            row = session.get(DocumentJobRow, job_id)
+            if row is None or row.state not in {DocumentJobState.ACCEPTED.value, DocumentJobState.QUEUED.value}:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
     def healthcheck(self) -> bool:
         """데이터베이스 연결 풀 가용성을 `SELECT 1`로 확인한다."""
         try:
@@ -352,6 +368,7 @@ class DocumentJobRepository:  # ---- 2
                     for fmt in dict.fromkeys(new_job.options.output_formats):
                         session.add(DocumentJobRequestedFormatRow(job_id=new_job.job_id, output_format=fmt.value))
                     session.commit()
+                    session.expire_all()
                     loaded = session.get(DocumentJobRow, new_job.job_id)
                     if loaded is None:  # pragma: no cover
                         raise KeyError(new_job.job_id)

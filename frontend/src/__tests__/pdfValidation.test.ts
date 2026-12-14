@@ -12,7 +12,7 @@
 // [확인] cd frontend && npm run test로 검증한다.
 // [한계] 파일 내용 악성 태그는 백엔드 Stage 0 preflight.py 테스트에서 검증한다.
 import { describe, expect, it } from "vitest";
-import { formatBytes, validatePdfFile } from "../lib/pdfValidation";
+import { MAX_PDF_BYTES, formatBytes, validatePdfFile } from "../lib/pdfValidation";
 
 describe("validatePdfFile (PDF 전용 선검증)", () => {
   it("비-PDF 확장자(png, txt)를 즉시 거부한다", async () => {
@@ -43,5 +43,13 @@ describe("validatePdfFile (PDF 전용 선검증)", () => {
     const verdict = await validatePdfFile(validPdf);
     expect(verdict).toEqual({ valid: true, reason: null });
     expect(formatBytes(2048)).toBe("2.0 KiB");
+  });
+
+  it("30 MiB 허용 상한 초과 PDF를 즉시 차단한다", async () => {
+    const fakeBig = new File(["%PDF-1.7\n%%EOF\n"], "huge.pdf", { type: "application/pdf" });
+    Object.defineProperty(fakeBig, "size", { value: MAX_PDF_BYTES + 1 });
+    const verdict = await validatePdfFile(fakeBig);
+    expect(verdict.valid).toBe(false);
+    expect(verdict.reason).toContain("30 MiB");
   });
 });

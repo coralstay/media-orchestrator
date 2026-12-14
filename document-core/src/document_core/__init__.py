@@ -15,6 +15,6 @@
 """순수 도큐먼트 처리 코어 엔진 패키지."""
 from __future__ import annotations
 
-ENGINE_VERSION: str = "0.1.0"
+ENGINE_VERSION: str = "0.2.0"
 
 __all__ = ["ENGINE_VERSION"]

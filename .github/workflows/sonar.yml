@@ -49,7 +49,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.14"
           enable-cache: true
@@ -66,18 +66,28 @@ jobs:
         env:
           SONAR_INIT_LOGIN: admin
         run: |
-          for _ in $(seq 1 40); do
+          READY=0
+          for _ in $(seq 1 48); do
             if curl -sf http://127.0.0.1:9000/api/system/status | grep -q '"status":"UP"'; then
+              READY=1
               break
             fi
             sleep 5
           done
-          NEW_PASS="$(openssl rand -hex 16)"
+          if [ "${READY}" -ne 1 ]; then
+            echo "::error::SonarQube가 제한 시간 내 UP 상태에 도달하지 못했습니다."
+            exit 1
+          fi
+          NEW_PASS="Aa1!$(openssl rand -hex 12)"
           echo "::add-mask::${NEW_PASS}"
           curl -sf --user "${SONAR_INIT_LOGIN}:${SONAR_INIT_LOGIN}" -X POST \
-            "http://127.0.0.1:9000/api/users/change_password?login=${SONAR_INIT_LOGIN}&previousPassword=${SONAR_INIT_LOGIN}&password=${NEW_PASS}"
+            --data-urlencode "login=${SONAR_INIT_LOGIN}" \
+            --data-urlencode "previousPassword=${SONAR_INIT_LOGIN}" \
+            --data-urlencode "password=${NEW_PASS}" \
+            "http://127.0.0.1:9000/api/users/change_password"
           SONAR_TOKEN="$(curl -sf --user "${SONAR_INIT_LOGIN}:${NEW_PASS}" -X POST \
-            "http://127.0.0.1:9000/api/user_tokens/generate?name=ci-scan" | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")"
+            --data-urlencode "name=ci-scan" \
+            "http://127.0.0.1:9000/api/user_tokens/generate" | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")"
           echo "::add-mask::${SONAR_TOKEN}"
           docker run --rm --network host -v "${PWD}:/usr/src" \
             -e "SONAR_HOST_URL=http://127.0.0.1:9000" \

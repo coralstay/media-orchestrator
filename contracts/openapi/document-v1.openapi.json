@@ -580,7 +580,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Prometheus 메트릭 노출",
+        "summary": "Prometheus 메트릭 노출 (Zero Trust 모드 시 관리자 인증 필수)",
         "tags": [
           "ops"
         ]

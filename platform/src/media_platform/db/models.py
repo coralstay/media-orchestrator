@@ -1,6 +1,6 @@
 # ---
 # title: db_models
-# description: 제3정규형(3NF) 엄격 준수 도큐먼트 처리 백엔드 SQLAlchemy 2.0 관계형 스키마(8개 정규화 테이블)
+# description: 제3정규형(3NF) 엄격 준수 도큐먼트 처리 백엔드 SQLAlchemy 2.0 관계형 스키마(11개 정규화 테이블)
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
@@ -11,7 +11,8 @@
 #   제거해 삽입·수정·삭제 이상을 막고, 보이스-코드·4정규형 이상으로 과도하게 분할하지 않고 3NF에서 명확히 선을 긋는다.
 #   참고: 『SQL 안티패턴』, 『실용 SQL』, 『친절한 SQL 튜닝』, 『데이터 중심 어플리케이션 설계』 Ch.7.
 # [동작] source_documents, error_catalog, document_jobs, document_job_requested_formats, document_artifacts,
-#   document_pages, document_page_rule_failures, job_attempts, failure_repro_bundles 3NF 스키마를 정의한다.
+#   document_pages, document_page_rule_failures, job_attempts, failure_repro_bundles, admin_audit_logs,
+#   distributed_locks 11개 테이블 스키마를 정의한다.
 # [확인] Alembic 마이그레이션, L3 슬라이스 테스트, L5 PostgreSQL 통합 테스트에서 외래키·유니크 제약·낙관적 잠금을 검증한다.
 # [한계] 3NF 경계를 의도적으로 지키며 다치 종속(4NF) 분리나 이력 스냅샷 웨어하우스(6NF)는 도입하지 않는다.
 """도큐먼트 처리 백엔드 제3정규형(3NF) SQLAlchemy 2.0 관계형 스키마."""
@@ -29,6 +30,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -81,8 +83,10 @@ class ErrorCatalogRow(Base):  # ---- 2
 
     error_code: Mapped[str] = mapped_column(String(64), primary_key=True)
     error_category: Mapped[str] = mapped_column(String(32), nullable=False)
-    retryable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    default_http_status: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
+    retryable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    default_http_status: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=500, server_default=text("500")
+    )
 
 
 class DocumentJobRow(Base):  # ---- 3
@@ -91,6 +95,7 @@ class DocumentJobRow(Base):  # ---- 3
     __tablename__ = "document_jobs"
     __table_args__ = (
         Index("ix_document_jobs_state_created", "state", "created_at"),
+        Index("ix_document_jobs_state_updated", "state", "updated_at"),
         Index("ix_document_jobs_source_sha256", "source_sha256"),
     )
 
@@ -100,7 +105,7 @@ class DocumentJobRow(Base):  # ---- 3
     idempotency_request_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     state: Mapped[str] = mapped_column(String(32), nullable=False)
-    etag_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    etag_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
 
     source_sha256: Mapped[str] = mapped_column(
         ForeignKey("source_documents.sha256", ondelete="RESTRICT"),
@@ -120,7 +125,7 @@ class DocumentJobRow(Base):  # ---- 3
     reject_encrypted_pdf: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     enable_quality_gate: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     vlm_timeout_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=60.0)
-    engine_version: Mapped[str] = mapped_column(String(32), nullable=False, default="0.1.0")
+    engine_version: Mapped[str] = mapped_column(String(32), nullable=False, default="0.2.0")
 
     error_code: Mapped[str | None] = mapped_column(
         ForeignKey("error_catalog.error_code", ondelete="RESTRICT"),
@@ -253,11 +258,11 @@ class DocumentPageRow(Base):
     )
     page_number: Mapped[int] = mapped_column(Integer, nullable=False)
     passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    repetition_loop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    reading_order_nid: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
-    escalated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    vlm_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    latency_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    repetition_loop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    reading_order_nid: Mapped[float] = mapped_column(Float, nullable=False, default=1.0, server_default=text("1.0"))
+    escalated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    vlm_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    latency_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default=text("0.0"))
 
     job: Mapped[DocumentJobRow] = relationship(back_populates="pages")
     rule_failures: Mapped[list[DocumentPageRuleFailureRow]] = relationship(

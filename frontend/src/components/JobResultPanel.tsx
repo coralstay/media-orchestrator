@@ -11,8 +11,9 @@
 // [동작] DocumentJob과 포터블 마크다운 본문을 받아 상태 배지, 지표, 4종 다운로드 버튼, 오류 원인을 렌더링한다.
 // [확인] frontend/src/__tests__/App.test.tsx에서 성공 PMD 렌더링 및 다운로드 동작을 검증한다.
 // [한계] 대용량 문서의 마크다운 구문 강조(Syntax Highlight) 없이 안전한 원문 `<pre>`로 표시해 XSS 위험을 제거한다.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { downloadBinaryEndpoint } from "../lib/documentApiClient";
+import { TERMINAL_STATES } from "../types/documentApi";
 import type { DocumentJob, OutputFormat } from "../types/documentApi";
 
 interface JobResultPanelProps {
@@ -31,6 +32,16 @@ const ARTIFACT_BUTTONS: ReadonlyArray<{ format: OutputFormat; label: string; fil
 
 export function JobResultPanel({ job, pmdText, apiKey, onError }: JobResultPanelProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    setCopied(false);
+    return () => {
+      if (copyTimerRef.current !== undefined) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, [job?.job_id]);
 
   if (!job) {
     return (
@@ -46,7 +57,10 @@ export function JobResultPanel({ job, pmdText, apiKey, onError }: JobResultPanel
     try {
       await navigator.clipboard.writeText(pmdText);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current !== undefined) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
       onError("클립보드 복사에 실패했습니다.");
     }
@@ -90,8 +104,12 @@ export function JobResultPanel({ job, pmdText, apiKey, onError }: JobResultPanel
         </div>
       </dl>
 
+      {!TERMINAL_STATES.has(job.state) && (
+        <p className="muted">문서를 처리 중입니다. 완료될 때까지 1.5초 간격으로 상태를 자동 갱신합니다.</p>
+      )}
+
       {(job.state === "rejected" || job.state === "dead_letter") && (
-        <div className="alert alert-error">
+        <div className="alert alert-error" role="alert">
           <strong>[{job.error_code ?? "ERROR"}]</strong> {job.error_message ?? "문서 처리가 중단되었습니다."}
           {job.has_repro_bundle && (
             <div className="repro-box">
@@ -101,7 +119,7 @@ export function JobResultPanel({ job, pmdText, apiKey, onError }: JobResultPanel
                 className="btn-secondary"
                 onClick={() =>
                   void handleDownload(
-                    `/v1/documents/jobs/${encodeURIComponent(job.job_id)}/repro-bundle`,
+                    job.links.repro_bundle?.href ?? `/v1/documents/jobs/${encodeURIComponent(job.job_id)}/repro-bundle`,
                     `${job.job_id}_repro_bundle.tar.gz`,
                   )
                 }
@@ -123,7 +141,8 @@ export function JobResultPanel({ job, pmdText, apiKey, onError }: JobResultPanel
                 className="btn-secondary"
                 onClick={() =>
                   void handleDownload(
-                    `/v1/documents/jobs/${encodeURIComponent(job.job_id)}/artifacts/${item.format}`,
+                    job.links[`artifact_${item.format}`]?.href ??
+                      `/v1/documents/jobs/${encodeURIComponent(job.job_id)}/artifacts/${item.format}`,
                     `${job.job_id}_${item.filename}`,
                   )
                 }
@@ -140,7 +159,11 @@ export function JobResultPanel({ job, pmdText, apiKey, onError }: JobResultPanel
 
           <div className="pmd-preview">
             <div className="pmd-preview-header">Portable Markdown (pmd.v1)</div>
-            <pre>{pmdText ?? "포터블 마크다운을 불러오는 중..."}</pre>
+            <pre>
+              {!job.artifacts.portable_markdown
+                ? "이 작업에는 포터블 마크다운 산출물이 포함되지 않았습니다."
+                : (pmdText ?? "포터블 마크다운을 불러오는 중...")}
+            </pre>
           </div>
         </>
       )}

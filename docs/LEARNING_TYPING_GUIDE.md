@@ -22,6 +22,7 @@ updated_date: '2026-12-14'
 | :---: | :--- | :--- | :--- |
 | 1 | `contracts/src/media_contracts/document/v1/schemas.py` | 유한 상태 기계(`DocumentJobState` · `VALID_STATE_TRANSITIONS`) + Pydantic v2 불변 모델(`frozen=True`, `extra="forbid"`) | `.venv/bin/pytest -q contracts/tests` |
 | 2 | `contracts/proto/coralstay/document/v1/document_engine.proto` | Protocol Buffers v3 계약과 gRPC 서비스 인터페이스 정의 | `make proto-gen` |
+| 3 | `document-core/src/document_core/shared/text_normalization.py` | 유니코드 `NFC`·`LF` 정규화 및 안전한 텍스트 전처리 | `.venv/bin/pytest -q document-core/tests` |
 
 ---
 
@@ -37,7 +38,7 @@ updated_date: '2026-12-14'
 | 7 | `document-core/src/document_core/ingestion/preflight.py` | Stage 0 사전검문(매직 헤더 · 용량 상한 · 암호화 · 악성 태그) | `make test-mutation` |
 | 8 | `document-core/src/document_core/pipeline/portable_markdown.py` | 포터블 마크다운(`pmd.v1`) 렌더링 및 6대 이식성 불변식 검증 | `.venv/bin/pytest -q tests/contract/test_openapi_and_pmd_contract.py` |
 | 9 | `document-core/src/document_core/pipeline/orchestrator.py` | 4단계 파이프라인(`preflight → extract → VLM/quality → structuring`) 조율 | `.venv/bin/pytest -q document-core/tests/test_document_core_pipeline.py` |
-| 10 | `document-core/src/document_core/repro/failure_bundle.py` | `TarSlip`(경로 탈출) 차단 실패 재현 번들 생성·오프라인 재현 | `.venv/bin/pytest -q document-core/tests/test_document_core_pipeline.py` |
+| 10 | `document-core/src/document_core/repro/failure_bundle.py` | `TarSlip`(경로 탈출) 차단 실패 재현 번들 생성·오프라인 재현 | `.venv/bin/pytest -q document-core/tests/test_repro_bundle.py` |
 
 ---
 
@@ -90,4 +91,5 @@ HTTP/REST 표준과 계층 분리(`routes` ↔ `presenters` ↔ `http_standards`
 | 26 | `tests/architecture/test_architecture_fitness.py` | Python판 ArchUnit(계층 방향 · 순환 의존 · 복잡도 · 마커 규칙 자동 검사) | `make test-arch` |
 | 27 | `tests/concurrency/test_concurrency_hazards.py` | `threading.Barrier` 기반 8대 동시성 경합 시나리오 재현 테스트 | `.venv/bin/pytest -q tests/concurrency` |
 | 28 | `deploy/gcp/main.tf` · `deploy/gcp/tests/gcp_stack.tftest.hcl` | Cloud Run `min=0/max=1`, Secret Manager, 10달러 예산, 오프라인 Terraform 목 테스트 | `make gcp-validate` |
-| 29 | `deploy/k8s/*.yaml` · `scripts/cost_guard.py` | 비루트·읽기전용 Kubernetes 매니페스트 및 월간 비용 상한 가드 | `make k8s-validate && make test-unit` |
+| 29 | `deploy/k8s/*.yaml` · `scripts/cost_guard.py` | 비루트·읽기전용 Kubernetes 매니페스트 및 월간 비용 상한 가드(Fail-Closed) | `make k8s-validate && make test-unit` |
+| 30 | `frontend/src/lib/pdfValidation.ts` · `documentApiClient.ts` · `hooks/useDocumentJobPolling.ts` · `App.tsx` | PDF 전용 `%PDF-` 선검증, 조건부 폴링(`ETag`/`304`/`429`), `AbortController` 및 `sessionStorage` UI | `make frontend-test && make frontend-build` |

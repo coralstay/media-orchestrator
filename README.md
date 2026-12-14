@@ -50,23 +50,29 @@ flowchart LR
 
 ```text
 media-orchestrator/
-├── contracts/          # 도메인 공통 Pydantic v2 계약 및 커밋된 OpenAPI 3.1 스펙
+├── contracts/          # 도메인 공통 Pydantic v2 계약, Protocol Buffers(.proto) 및 커밋된 OpenAPI 3.1 스펙
 ├── document-core/      # 웹·큐·DB 무의존 순수 문서 처리 코어 및 오프라인 doc-repro CLI
-├── platform/           # PostgreSQL(SQLAlchemy+Alembic), MinIO/GCS 스토리지, structlog/Prometheus
-├── gateway-fastapi/    # 외부 HTTP API 게이트웨이 (/v1/documents/*, /healthz, /readyz, /metrics)
+├── platform/           # PostgreSQL 11개 테이블(SQLAlchemy+Alembic), MinIO/GCS 스토리지, structlog/Prometheus
+├── gateway-fastapi/    # 외부 HTTP API 게이트웨이 (/, /v1/documents/*, /v1/health, /readyz, /metrics)
 ├── worker-document/    # Celery 워커, 하위 프로세스 격리, 지수 백오프 재시도, 실패 재현 번들 생성
 ├── worker-image/       # [예약] 향후 이미지 도메인 워커 확장 슬롯
-├── tests/              # L2 아키텍처 피트니스(Python판 ArchUnit), L4 계약, L5 통합, L6 E2E 테스트
+├── frontend/           # React 19 · TypeScript · Vite PDF 전용 업로드·미리보기 웹 화면
+├── scripts/            # Infracost 월 비용 상한 검사(cost_guard.py) 등 운영 보조 스크립트
+├── tests/              # L2 아키텍처 피트니스(Python판 ArchUnit), L4 계약, L5 통합, L6 E2E, 동시성 테스트
 ├── benchmarks/k6/      # 대량 문서 처리 지연·처리량 k6 부하 테스트 스크립트
 ├── deploy/
+│   ├── edge/           # 온프레미스·자체 도메인용 Caddy 자동 HTTPS(Let's Encrypt) · HTTP/3 역방향 프록시
 │   ├── observability/  # Prometheus 7대 이상탐지 알림 규칙 & Alertmanager 라우팅
 │   ├── onprem/         # 폐쇄망 사전 점검(preflight), 오프라인 번들(bundle_airgap), 현장 검수(acceptance)
 │   ├── gpu/            # vLLM 추론 서버 Docker Compose 및 NVIDIA MIG/MPS 자원 분할 도구
-│   └── gcp/            # Google Cloud Platform Terraform (vm_compose / managed + OIDC)
+│   ├── k8s/            # Kubernetes Kustomize 배포 매니페스트 및 NetworkPolicy
+│   ├── sonar/          # 로컬 SonarQube Community 품질 게이트 Compose 구성
+│   └── gcp/            # Google Cloud Platform Terraform (managed 서버리스 / vm_compose + OIDC)
 ├── docs/
 │   ├── architecture/   # Python 9계층 테스트 학습 가이드, 포터블 마크다운 명세, 아키텍처 결정 기록
 │   ├── operations/     # 로깅·관측성 가이드, 온프레미스·GPU·GCP 배포 가이드, 장애 대응 런북
 │   └── security/       # OWASP Top 10 · API Security Top 10 · 공급망 보안 감사 리포트
+├── infracost.yml       # Pull Request 클라우드 월 비용 추정 설정 (infracost-usage.yml 포함)
 └── references/         # 학습용 도서·공식문서·오픈소스 참고 자료 (.gitignore 제외, MANIFEST.md만 추적)
 ```
 
@@ -105,7 +111,11 @@ make down
 
 - **라이브 PDF 업로드 웹 UI**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/` (PDF 전용 업로드 · 포터블 마크다운 미리보기 · 4종 산출물 및 실패 번들 다운로드, 추가 클라우드 비용 0원)
 - **대화형 Swagger API 문서**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/docs` (`asia-northeast3`, 전용 프로젝트 `media-orchestrator-coralstay`)
-- **프로토콜 및 보안**: 앞단 Google Frontend `HTTP/2` · `HTTP/3(Alt-Svc)`, Secret Manager 기반 Zero Trust 역할 분리 인증(`MEDIA_ORCH_AUTH_MODE=required`, `client` vs `admin` API 키), 분당 60회 슬라이딩 윈도우 요청 속도 제한(`429 Too Many Requests` · RFC 9457)
+- **프로토콜 및 보안**: 앞단 Google Frontend `HTTP/2` · `HTTP/3(Alt-Svc)`, Google Trust Services 공인 `X.509` 인증서, `HTTP`→`302`→`HTTPS` 자동 전환, `Strict-Transport-Security`(RFC 6797), Secret Manager 기반 Zero Trust 역할 분리 인증(`MEDIA_ORCH_AUTH_MODE=required`, `client` vs `admin` API 키 · `/metrics` 관리자 인증 필수), 업로드 본문 사전 차단 미들웨어(Cloud Run `30 MiB` 상한), 악성 PDF 검사 우회 차단(`403`), 분당 60회 슬라이딩 윈도우 요청 속도 제한(`429 Too Many Requests` · RFC 9457)
+- **최소 권한 인프라 및 자동 롤백**: Cloud Run 런타임 서비스 계정(`media-orchestrator-run`)과 GitHub Actions 배포자 서비스 계정(`media-orchestrator-deploy`) 분리, GCS 현행(90일)·구버전(30일) 자동 삭제, `deploy.yml` 배포 후 검수 실패 시 직전 리비전 자동 롤백
+- **운영 모드 경계(비용 제약에 따른 의도된 차이)**:
+  - **Cloud Run 월 10달러 서버리스 모드(`managed`)**: 산출물·원본 PDF는 `Google Cloud Storage`에 영구 저장되며, 작업 메타데이터는 추가 DB 고정비($10 초과)를 피하기 위해 컨테이너 내부 임시 SQLite(`/tmp/media_orch.db`)와 동시성 제한·좀비 회수·재시도 루프 포함 인라인 서브프로세스를 사용합니다(유휴 스케일 0 전환 시 작업 상태 이력은 초기화됨).
+  - **온프레미스 · 가상머신 전체 스택(`docker-compose.yml` / `vm_compose`)**: `PostgreSQL 17` + `RabbitMQ 4` + `Redis 7` + `Celery`(Beat 좀비 회수·보존 정리 + `:9100/metrics`) + `MinIO` 영구 비동기 아키텍처로 동작합니다.
 - **3계층 월 10달러 비용 게이트**:
   1. Cloud Run 물리 상한(`min_instance_count=0`, `max_instance_count=1`, `cpu=1`, `memory=1Gi`, `cpu_idle=true`) — 유휴 시 컴퓨팅 비용 0원
   2. Google Cloud Billing Budget `14,000 KRW`(약 10달러, 50/80/100% 실지출 · 100% 예측 경보)
@@ -126,14 +136,36 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 
 ---
 
-## 4. 학습 및 운영 문서 지도
+## 4. 4대 영역 전수 검증 체계 및 AI 시대 고도화 과제
+
+저장소의 실무 품질을 지속 검증하기 위해 전체 시스템을 아래 **4개 감사·검증 영역**으로 나누어 점검하며, AI 시대 문서 처리 플랫폼으로 확장하기 위한 **4대 고도화 과제**를 관리합니다.
+
+### 4.1 4대 영역 전수조사 기준 및 점검 항목
+
+| 영역 | 점검 대상 | 핵심 검증 기준 및 관리 항목 |
+| :--- | :--- | :--- |
+| **1. 코드 · 테스트 · 데이터베이스 마이그레이션** | `contracts/`, `document-core/`, `platform/`, `gateway-fastapi/`, `worker-document/`, `tests/` | 순수 코어 경계(`ARCH-01`), 큐 발행·상태 전이 경쟁 조건 제거, Alembic ↔ SQLAlchemy 11개 테이블·인덱스 일치, 비동기·동시성 결함, 변이 테스트(100%), 한글(NFC/NFD)·홀수 코드 펜스·악성 PDF 방어, DB 엔진 해제 및 리소스 누수 차단 |
+| **2. 프론트엔드 · API 계약** | `frontend/`, `contracts/openapi/`, `contracts/proto/` | PDF 전용 클라이언트·서버 이중 검증(`30 MiB` 상한 정렬), 드롭존 버블링 차단, 준비 상태 3단계 배지, 조건부 폴링(`ETag`/`304`/`429 Retry-After`)·`AbortController` 경합 제어, OpenAPI 3.1 · RFC 9457 · Protocol Buffers 계약 일치 |
+| **3. 인프라 · 관측성 · 워크플로 · 스크립트** | `Dockerfile`, `docker-compose.yml`, `deploy/`, `.github/workflows/`, `infracost*.yml`, `scripts/` | Cloud Run 런타임/배포자 서비스 계정 분리·`$10` 3계층 게이트·자동 롤백, GCS 구버전 자동 정리, Kubernetes 프로브·종료 유예(240초)·비밀 계약, Prometheus 게이트웨이(`:8000`)·워커(`:9100`) 양측 수집과 7대 알림 실동작, `uv.lock` 고정 빌드 및 `cost_guard` Fail-Closed |
+| **4. 보안 · 의존성 · 문서 · 라이브 엔드포인트** | `pyproject.toml`, `uv.lock`, `frontend/package-lock.json`, `README.md`, `docs/`, 라이브 Cloud Run URL | Zero Trust 역할 분리(`client` vs `admin`) 및 `/metrics` 관리자 인증·`/readyz` 캐시 보호, ASGI 본문 크기 사전 차단·속도 제한 우회 차단·악성 PDF 정책 강제, `gitleaks`·`Trivy`·`npm audit` 취약점 0건, HTTPS·`X.509` 인증서·`Strict-Transport-Security` 실측, 운영 문서와 실제 코드·환경변수 1:1 정합성 |
+
+### 4.2 AI 시대 실무 고도화 4대 과제 (Roadmap)
+
+1. **골든 PDF 회귀 평가 하네스 (`Evaluation Benchmark Suite`)**: 다단 논문·복잡한 표·코드 블록·수식·한글 문서 등 실제 기준 PDF 5~10종을 고정 데이터셋으로 두고, 품질 규칙(`R1~R9`) 통과율·읽기 순서 보존율·문자 손실률·페이지당 지연 시간을 정량 비교하는 자동 평가 게이트 구축.
+2. **실제 시각 언어 모델(Vision-Language Model) 1회 실측 리포트**: 모의 클라이언트(`MockVlmClient`) 외에 실제 `vLLM` 또는 외부 시각 언어 모델 API로 샘플 문서를 실행해 페이지당 p95 지연 시간·토큰 비용·2단계 에스컬레이션 발동률을 실측 문서화.
+3. **Model Context Protocol (모델 컨텍스트 프로토콜, MCP) 서버 어댑터**: 사람용 웹 화면(`/`)뿐 아니라 코딩·리서치 AI 에이전트가 직접 PDF 변환(`convert_pdf_to_pmd`)과 품질 보고서 조회 도구를 호출할 수 있는 경량 MCP 진입점 제공.
+4. **핵심 모듈 직접 타이핑 및 장애 재현 체화**: [학습 순서 가이드](docs/LEARNING_TYPING_GUIDE.md)에 따라 계약·코어·게이트웨이·워커·인프라 핵심 코드를 직접 구현·검증하고, `doc-repro` 실패 번들 재현과 동시성·보안 장애 대응 절차를 숙달.
+
+---
+
+## 5. 학습 및 운영 문서 지도
 
 | 문서 | 내용 |
 | :--- | :--- |
-| [손으로 타이핑하며 배우는 코드 학습 순서 가이드](docs/LEARNING_TYPING_GUIDE.md) | 의존성 0인 계약·코어부터 게이트웨이·워커·인프라까지 29개 파일 단계별 타이핑 순서와 검증 명령 |
+| [손으로 타이핑하며 배우는 코드 학습 순서 가이드](docs/LEARNING_TYPING_GUIDE.md) | 의존성 0인 계약·코어부터 게이트웨이·워커·인프라까지 단계별 타이핑 순서와 검증 명령 |
 | [Python 9계층 테스트 & 아키텍처 피트니스 학습 가이드](docs/architecture/PYTHON_TESTING_AND_ARCHITECTURE_FITNESS.md) | Java(`JUnit`·`ArchUnit`·`Testcontainers`·`PIT`·`JaCoCo`) ↔ Python 9계층 테스트 설계 이유와 적용 기준 |
 | [API 표준(`HTTP/1.1·2·3`·`REST`·`Protobuf·gRPC`) & `STRIDE` 위협 모델](docs/architecture/API_STANDARDS_AND_STRIDE.md) | IETF RFC 9110~9114·9457·8288, 리처드슨 Level 3, 제로 트러스트 인증 분리, `DocumentEngineService` gRPC 및 STRIDE 방어표 |
-| [데이터베이스 제3정규형(`3NF`) 설계 명세서](docs/architecture/DATABASE_3NF_DESIGN.md) | 1NF→2NF→3NF 정규화 9개 테이블 ERD, 이행 종속 제거 및 `etag_version` 낙관적 동시성 제어 |
+| [데이터베이스 제3정규형(`3NF`) 설계 명세서](docs/architecture/DATABASE_3NF_DESIGN.md) | 1NF→2NF→3NF 정규화 11개 테이블 ERD(감사 로그·분산 잠금 포함), 이행 종속 제거 및 `etag_version` 낙관적 동시성 제어 |
 | [포터블 마크다운(`.pmd.md`) 규격 명세서](docs/architecture/PORTABLE_MARKDOWN_SPEC.md) | `pmd.v1` 프론트매터, 6대 이식성 불변식, 동반 4종 산출물 계약 |
 | [아키텍처 결정 기록 (ADR)](docs/architecture/ARCHITECTURE_DECISIONS.md) | 7가지 핵심 설계 결정(`Why · How · Verify · Limit`) |
 | [로깅 · 관측성 · 이상 탐지 가이드](docs/operations/LOGGING_AND_OBSERVABILITY.md) | 구조화 JSON 로그 스키마, `Prometheus` 7대 이상·보안 알림 규칙 |

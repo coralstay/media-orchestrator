@@ -24,6 +24,23 @@ spec:
       targetPort: http
       protocol: TCP
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-orchestrator-worker-metrics
+  namespace: media-orchestrator
+  labels:
+    app.kubernetes.io/name: media-orchestrator-worker
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: media-orchestrator-worker
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: metrics
+      protocol: TCP
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -36,6 +53,13 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    - ports:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
         - protocol: TCP
           port: 8000

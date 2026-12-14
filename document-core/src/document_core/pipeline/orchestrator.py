@@ -37,18 +37,20 @@ from document_core.pipeline.portable_markdown import (
 from document_core.quality.reading_order_metrics import has_repetition_loop
 from document_core.quality.verify_rules import PageVerifyOptions, auto_verify_page
 from document_core.shared.atomic_io import atomic_write_text
+from document_core.shared.errors import PermanentDocumentError
 from document_core.structuring import (
     ContentInclusionReport,
     parse_pages_into_units,
     verify_content_inclusion,
 )
-from document_core.vlm import GeminiVlmClient, MockVlmClient, VllmOpenAiClient, VlmClient
+from document_core.vlm import GeminiVlmClient, MockVlmClient, VllmCircuitBreaker, VllmOpenAiClient, VlmClient
 from document_core.vlm.two_stage_pipeline import TwoStagePageOptions, run_two_stage_page
 from media_contracts.document.v1.schemas import (
     CanonicalDocument,
     CanonicalPage,
     DocumentChunk,
     DocumentProcessingOptions,
+    ExtractorBackend,
     OutputFormat,
     PageQualitySummary,
     StageTelemetry,
@@ -107,6 +109,11 @@ def _record_stage(
     )
 
 
+_SHARED_VLLM_CIRCUIT_BREAKER = VllmCircuitBreaker()
+_DEFAULT_VLLM_MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
+_DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+
+
 def _resolve_vlm_client(
     options: DocumentProcessingOptions,
     *,
@@ -124,9 +131,11 @@ def _resolve_vlm_client(
             model=options.vlm_model,
             api_key=vllm_api_key,
             timeout_seconds=options.vlm_timeout_seconds,
+            circuit_breaker=_SHARED_VLLM_CIRCUIT_BREAKER,
         )
     if options.vlm_backend == VlmBackend.GEMINI:
-        return GeminiVlmClient(model=options.vlm_model)
+        gemini_model = _DEFAULT_GEMINI_MODEL if options.vlm_model == _DEFAULT_VLLM_MODEL else options.vlm_model
+        return GeminiVlmClient(model=gemini_model)
     return MockVlmClient()
 
 
@@ -151,7 +160,10 @@ def _transcribe_page_with_vlm(
         ),
     )
     verdict = two_stage.stage2_verdict
-    failed_rules = tuple(sorted(rule for rule, passed in verdict.rules.items() if not passed))
+    failed_set = {rule for rule, passed in verdict.rules.items() if not passed}
+    if not two_stage.stage1_verdict.page_passed:
+        failed_set.update(f"stage1:{rule}" for rule, passed in two_stage.stage1_verdict.rules.items() if not passed)
+    failed_rules = tuple(sorted(failed_set))
     quality = PageQualitySummary(
         page_number=page.page_number,
         passed=two_stage.page_passed,
@@ -305,7 +317,11 @@ def write_canonical_artifacts(output: PipelineOutput, output_dir: Path, options:
         pmd_text = render_portable_markdown(output.document)
         pmd_report = validate_portable_markdown(pmd_text)
         if not pmd_report.valid:
-            raise ValueError(f"포터블 마크다운 불변식 위반: {'; '.join(pmd_report.violations)}")
+            raise PermanentDocumentError(
+                f"포터블 마크다운 불변식 위반: {'; '.join(pmd_report.violations)}",
+                error_code="DOC_PMD_INVARIANT_VIOLATION",
+                stage="render",
+            )
         md_path = atomic_write_text(output_dir / "document.pmd.md", pmd_text)
     if OutputFormat.JSON in wanted:
         json_path = atomic_write_text(
@@ -354,6 +370,16 @@ class DocumentPipeline:  # ---- 3
         stages: list[StageTelemetry],
     ) -> list[CanonicalPage]:
         """Stage 1(텍스트/이미지 추출)과 Stage 2(VLM 전사·R1~R9 품질 검증)를 실행한다."""
+        if (
+            self._extractor is None
+            and options.extractor == ExtractorBackend.PYPDF
+            and options.vlm_backend in {VlmBackend.VLLM, VlmBackend.GEMINI}
+        ):
+            raise PermanentDocumentError(
+                "pypdf 추출기는 페이지 이미지 렌더링을 지원하지 않아 VLM 백엔드와 함께 사용할 수 없습니다. pymupdf를 선택하세요.",
+                error_code="DOC_PYPDF_VLM_UNSUPPORTED",
+                stage="extract",
+            )
         extractor = self._extractor or build_extractor(options.extractor)
         active_vlm = _resolve_vlm_client(
             options,

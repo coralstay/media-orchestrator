@@ -12,10 +12,14 @@
 // [동작] 비종료 작업에 대해 1.5초 간격 조건부 폴링을 돌고, 종료 상태 도달 시 콜백을 호출한다.
 // [확인] frontend/src/__tests__/App.test.tsx 및 npm run typecheck로 검증한다.
 // [한계] 실시간 Server-Sent Events 대신 서버리스 Cloud Run(min=0)과 궁합이 좋은 조건부 GET 폴링을 사용한다.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ApiRequestError, pollDocumentJob } from "../lib/documentApiClient";
 import { TERMINAL_STATES } from "../types/documentApi";
 import type { DocumentJob } from "../types/documentApi";
+
+const POLL_INTERVAL_MS = 1500;
+const MAX_POLL_ATTEMPTS = 120;
+const MAX_CONSECUTIVE_TRANSIENT_ERRORS = 3;
 
 interface UseDocumentJobPollingOptions {
   activeJob: DocumentJob | null;
@@ -32,31 +36,56 @@ export function useDocumentJobPolling({
   onTerminalReached,
   onError,
 }: UseDocumentJobPollingOptions): void {
+  const apiKeyRef = useRef(apiKey);
+  apiKeyRef.current = apiKey;
+
+  const jobId = activeJob?.job_id ?? null;
+  const jobState = activeJob?.state ?? null;
+  const etagRef = useRef<string | undefined>(activeJob?.etag);
+  etagRef.current = activeJob?.etag;
+
   useEffect(() => {
-    if (!activeJob || TERMINAL_STATES.has(activeJob.state)) {
+    if (!jobId || !jobState || TERMINAL_STATES.has(jobState)) {
       return undefined;
     }
     let cancelled = false;
     let timerId: number | undefined;
+    let attempts = 0;
+    let transientErrors = 0;
+    let controller = new AbortController();
 
     function scheduleTick(delayMs: number) {
       timerId = window.setTimeout(async () => {
-        if (cancelled || !activeJob) return;
+        if (cancelled || !jobId) return;
+        attempts += 1;
+        if (attempts > MAX_POLL_ATTEMPTS) {
+          onError("작업 상태 폴링 제한 시간을 초과했습니다. 잠시 후 목록을 새로고침해 확인해 주세요.");
+          return;
+        }
+        controller = new AbortController();
         try {
-          const updated = await pollDocumentJob(activeJob.job_id, apiKey, activeJob.etag);
+          const updated = await pollDocumentJob(jobId, apiKeyRef.current, etagRef.current, controller.signal);
           if (cancelled) return;
+          transientErrors = 0;
           if (updated) {
+            etagRef.current = updated.etag;
             onJobUpdated(updated);
             if (TERMINAL_STATES.has(updated.state)) {
               await onTerminalReached(updated);
               return;
             }
           }
-          scheduleTick(1500);
+          scheduleTick(POLL_INTERVAL_MS);
         } catch (err) {
-          if (cancelled) return;
+          if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
           if (err instanceof ApiRequestError && err.status === 429) {
-            scheduleTick((err.retryAfterSeconds ?? 2) * 1000);
+            scheduleTick(Math.max(1, err.retryAfterSeconds ?? 2) * 1000);
+            return;
+          }
+          const isRetryable = !(err instanceof ApiRequestError) || err.status >= 500;
+          if (isRetryable && transientErrors < MAX_CONSECUTIVE_TRANSIENT_ERRORS) {
+            transientErrors += 1;
+            scheduleTick(3000 * transientErrors);
             return;
           }
           onError(err instanceof Error ? err.message : "상태 조회 중 오류가 발생했습니다.");
@@ -64,12 +93,13 @@ export function useDocumentJobPolling({
       }, delayMs);
     }
 
-    scheduleTick(1500);
+    scheduleTick(POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
+      controller.abort();
       if (timerId !== undefined) {
         window.clearTimeout(timerId);
       }
     };
-  }, [activeJob, apiKey, onError, onJobUpdated, onTerminalReached]);
+  }, [jobId, jobState, onError, onJobUpdated, onTerminalReached]);
 }

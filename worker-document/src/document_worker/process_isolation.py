@@ -76,8 +76,15 @@ def _rebuild_core_error(payload: dict[str, Any]) -> DocumentCoreError:
 def _parse_subprocess_response(res_path: Path, completed: subprocess.CompletedProcess[str]) -> IsolatedExecutionResult:
     """하위 프로세스 결과 파일을 해석하거나 비정상 종료 시 구조화 오류를 발생시킨다."""
     if res_path.is_file():
-        payload = json.loads(res_path.read_text(encoding="utf-8"))
-        if payload.get("ok"):
+        try:
+            payload = json.loads(res_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PermanentDocumentError(
+                f"하위 프로세스 결과 JSON이 손상되었습니다(exit={completed.returncode}): {exc}",
+                error_code="WORKER_SUBPROCESS_CORRUPT_OUTPUT",
+                stage="worker_isolation",
+            ) from exc
+        if isinstance(payload, dict) and payload.get("ok"):
             raw_artifacts = payload.get("artifacts") or {}
             return IsolatedExecutionResult(
                 engine_version=str(payload["engine_version"]),
@@ -85,7 +92,7 @@ def _parse_subprocess_response(res_path: Path, completed: subprocess.CompletedPr
                 stages=tuple(payload.get("stages") or ()),
                 artifact_paths={k: (Path(v) if v else None) for k, v in raw_artifacts.items()},
             )
-        raise _rebuild_core_error(payload)
+        raise _rebuild_core_error(payload if isinstance(payload, dict) else {})
 
     stderr_tail = (completed.stderr or "").strip()[-400:]
     raise PermanentDocumentError(
@@ -214,15 +221,23 @@ class RedisConcurrencyLimiter:  # ---- 2
                 self._local_sem.release()
             return
 
-        client = self._get_redis_client()
-        token = uuid.uuid4().hex
-        deadline = time.monotonic() + wait_timeout_seconds
-        acquired_key: str | None = None
-        while time.monotonic() < deadline:
-            acquired_key = self._try_acquire_redis_slot(client, token)
-            if acquired_key is not None:
-                break
-            time.sleep(0.05)
+        try:
+            client = self._get_redis_client()
+            token = uuid.uuid4().hex
+            deadline = time.monotonic() + wait_timeout_seconds
+            acquired_key: str | None = None
+            while time.monotonic() < deadline:
+                acquired_key = self._try_acquire_redis_slot(client, token)
+                if acquired_key is not None:
+                    break
+                time.sleep(0.05)
+        except Exception as exc:
+            raise TransientDocumentError(
+                f"Redis 동시성 세마포어 연결에 실패했습니다: {exc}",
+                error_code="VLM_REDIS_UNAVAILABLE",
+                stage="vlm_semaphore",
+                retry_after_seconds=2.0,
+            ) from exc
         if acquired_key is None:
             raise TransientDocumentError(
                 f"vLLM 추론 동시성 슬롯({self._max_concurrency})이 모두 사용 중입니다.",
@@ -233,7 +248,9 @@ class RedisConcurrencyLimiter:  # ---- 2
         try:
             yield
         finally:
-            self._release_redis_slot_atomic(client, acquired_key, token)
+            # 임대 TTL이 만료 시 자동 정리하므로 해제 통신 실패로 본 작업 결과를 덮어쓰지 않는다.
+            with contextlib.suppress(Exception):
+                self._release_redis_slot_atomic(client, acquired_key, token)
 
 
 # ======== 노트 ========

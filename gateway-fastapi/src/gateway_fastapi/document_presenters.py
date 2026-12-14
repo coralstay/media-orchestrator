@@ -8,7 +8,7 @@
 # updated_date: '2026-12-14'
 # ---
 # [왜] 라우터 파일에 응답 DTO·하이퍼미디어 링크 조립·HTTP 캐시 헤더 설정이 섞이면 핸들러가 길어져 읽기 어렵다.
-#   순수 표현 계층(presenters.py)으로 분리해 라우터는 HTTP 입력 검증과 유스케이스 호출에만 집중하도록 만든다.
+#   순수 표현 계층(document_presenters.py)으로 분리해 라우터는 HTTP 입력 검증과 유스케이스 호출에만 집중하도록 만든다.
 # [동작] DocumentJobRow를 DocumentJobResponse·DocumentJobListResponse 및 RFC 8288 Link 헤더로 변환한다.
 # [확인] gateway-fastapi/tests/test_documents_api_slice.py 및 tests/contract에서 검증한다.
 # [한계] 데이터베이스 쓰기나 스토리지 접근은 수행하지 않고 조회된 ORM 행과 저장소 포트로만 표현을 생성한다.
@@ -19,6 +19,7 @@ from datetime import datetime
 
 from fastapi import Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import inspect as sa_inspect
 
 from gateway_fastapi.http_standards import (
     HypermediaLink,
@@ -205,7 +206,10 @@ def present_job_response(
     response: Response | None = None,
 ) -> DocumentJobResponse:
     """ORM 작업 행을 HTTP 응답 모델로 직렬화하고 선택적으로 ETag·Link 헤더를 기록한다."""
-    repro = repo.get_latest_repro_bundle(row.job_id)
+    if "repro_bundles" in sa_inspect(row).unloaded:
+        repro = repo.get_latest_repro_bundle(row.job_id)
+    else:
+        repro = max(row.repro_bundles, key=lambda b: b.created_at, default=None)
     artifact_map = row.artifact_by_format()
     etag = row.compute_etag()
     body_links, header_links = build_job_hypermedia(row, has_repro=repro is not None)
