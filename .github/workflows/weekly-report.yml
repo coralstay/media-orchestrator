@@ -40,7 +40,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
 
       - uses: astral-sh/setup-uv@v7
         with:
@@ -101,29 +100,53 @@ jobs:
           name: weekly-verification-reports
           path: docs/reports/
 
+      - name: Check GitHub App PR automation credentials
+        id: check-pr-app
+        if: inputs.dry_run != true
+        env:
+          HAS_CLIENT_ID: ${{ vars.PR_APP_CLIENT_ID != '' }}
+          HAS_PRIVATE_KEY: ${{ secrets.PR_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_CLIENT_ID" = "true" ] && [ "$HAS_PRIVATE_KEY" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint ephemeral GitHub App installation token (1h, least-privilege)
+        id: pr-app-token
+        if: inputs.dry_run != true && steps.check-pr-app.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.PR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Open or update weekly verification report Pull Request
         if: inputs.dry_run != true
         env:
-          GH_TOKEN: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.pr-app-token.outputs.token || secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          PR_APP_ENABLED: ${{ steps.check-pr-app.outputs.enabled }}
           BOT_TOKEN_SET: ${{ secrets.WEEKLY_PR_BOT_TOKEN != '' }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
           if git diff --quiet docs/reports/ && [ -z "$(git ls-files --others --exclude-standard docs/reports/)" ]; then
             echo "No report changes detected."
             exit 0
           fi
-          if [ "$BOT_TOKEN_SET" != "true" ]; then
-            echo "::notice::WEEKLY_PR_BOT_TOKEN 미설정 — 기본 GITHUB_TOKEN으로 PR을 생성합니다(pull_request CI 자동 실행에는 WEEKLY_PR_BOT_TOKEN 필요)."
+          if [ "$PR_APP_ENABLED" != "true" ] && [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::notice::PR_APP_CLIENT_ID/PR_APP_PRIVATE_KEY 미설정 — 기본 GITHUB_TOKEN으로 서명 커밋 PR을 생성합니다(pull_request 필수 CI 자동 실행에는 개인 GitHub App 설정 필요)."
           fi
           BRANCH="chore/weekly-verification-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})"
           PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\` 및 원시 파일 \`SHA-256\`)입니다."
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
-          git add docs/reports/
-          git commit -m "chore(reports): 주간 기계 생성 실측 검증 리포트 갱신 (${DATE_TAG})"
-          git push --force origin "$BRANCH"
+          python3 scripts/create_verified_pr_commit.py \
+            --branch "$BRANCH" \
+            --headline "chore(reports): 주간 기계 생성 실측 검증 리포트 갱신 (${DATE_TAG})" \
+            --allowed-prefix "docs/reports/"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then
             gh pr create \

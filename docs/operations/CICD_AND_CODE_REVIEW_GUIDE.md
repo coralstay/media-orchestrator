@@ -84,18 +84,28 @@ flowchart TD
 
 ---
 
-## 4. 개인 구독 인증 설정 절차 (`COPILOT_GITHUB_TOKEN`)
+## 4. 개인 구독 인증 (`COPILOT_GITHUB_TOKEN`) 및 자동 풀 리퀘스트용 개인 `GitHub App` 설정
 
-이 저장소는 **개인 `GitHub Copilot` 구독** 기준으로 `COPILOT_GITHUB_TOKEN` 저장소 비밀값을 사용합니다.
+이 저장소는 **권한 분리 원칙**에 따라 두 종류의 인증을 완전히 분리해 사용합니다.
 
+### 4.1 주간 코드 리뷰 읽기 전용 인증 (`COPILOT_GITHUB_TOKEN`)
 1. GitHub 웹 화면 우측 상단 프로필 → `Settings` → 좌측 하단 `Developer settings` → `Personal access tokens` → `Fine-grained tokens` → `Generate new token`으로 이동합니다.
 2. 토큰 이름(예: `coralstay-weekly-copilot-review`)과 만료 기한(예: 90일 또는 180일)을 지정합니다.
-3. 권한(`Account permissions`)에서 **`Copilot Requests`** 권한을 활성화하고 토큰을 발급합니다.
-4. `media-orchestrator` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 아래 이름으로 등록합니다.
-   - 이름: `COPILOT_GITHUB_TOKEN`
-   - 값: 3단계에서 발급한 세분화 개인 접근 토큰
-5. 저장소의 `Settings` → `Actions` → `General` → `Workflow permissions`에서 **`Allow GitHub Actions to create and approve pull requests`** 항목을 활성화합니다(`weekly-report.yml`과 `weekly-copilot-review.yml`의 풀 리퀘스트 자동 생성에 필수).
-6. 토큰 만료 전에 같은 절차로 재발급해 비밀값을 갱신합니다(만료 시 월요일 워크플로가 즉시 실패하며 실행 요약에 원인 안내를 출력합니다).
+3. 권한(`Account permissions`)에서 **`Copilot Requests`** 권한만 활성화하고 토큰을 발급합니다.
+4. `media-orchestrator` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 `COPILOT_GITHUB_TOKEN`으로 등록합니다(`review` 잡에만 주입됨).
+
+### 4.2 자동 풀 리퀘스트 생성 및 서명 커밋용 개인 `GitHub App` (A안)
+`main` 브랜치는 필수 상태 검사 7종과 커밋 서명 강제(`required_signatures: true`)를 요구하므로, 주간 리포트·운영 리포트·코드 리뷰 워크플로는 **`actions/create-github-app-token@v3.4.0`**과 [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py)(`GraphQL createCommitOnBranch`)로 **1시간 유효 일회용 토큰**과 **GitHub 서명 검증(`Verified`) 커밋**을 생성합니다.
+
+1. GitHub `Settings` → `Developer settings` → `GitHub Apps` → `New GitHub App`으로 이동합니다.
+   - 이름: 예 `coralstay-weekly-pr-bot` (개인 계정 전용 `Only on this account`, Webhook `Active` 체크 해제)
+   - Repository permissions: **`Contents: Read and write`**, **`Pull requests: Read and write`** (2개만 부여)
+2. 생성 후 앱 화면에서 **`Client ID`**를 복사하고, 하단 `Private keys`에서 **`Generate a private key`**로 `.pem` 키 파일을 내려받습니다.
+3. 좌측 `Install App`에서 본인 계정의 대상 저장소(`media-orchestrator`, `settlebook`, `coralstay`)에만 선택 설치합니다.
+4. 각 저장소의 `Settings` → `Secrets and variables` → `Actions`에 아래 2개 항목을 등록합니다.
+   - Variables 탭 → `PR_APP_CLIENT_ID`: 2단계에서 복사한 `Client ID`
+   - Secrets 탭 → `PR_APP_PRIVATE_KEY`: 2단계 `.pem` 파일 전문
+5. 설정이 끝나면 주간 워크플로가 연 풀 리퀘스트가 즉시 `Verified` 서명 커밋을 포함하고 `ci.yml`·`security.yml`·`sonar.yml` 필수 검사를 자동 실행합니다(미설정 시 `GITHUB_TOKEN`으로 안전 폴백).
 
 ---
 

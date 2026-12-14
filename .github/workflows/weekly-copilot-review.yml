@@ -141,7 +141,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
 
       - name: Download weekly Copilot review artifact
         uses: actions/download-artifact@v8.0.2
@@ -159,10 +158,35 @@ jobs:
             exit 1
           fi
 
+      - name: Check GitHub App PR automation credentials
+        id: check-pr-app
+        env:
+          HAS_CLIENT_ID: ${{ vars.PR_APP_CLIENT_ID != '' }}
+          HAS_PRIVATE_KEY: ${{ secrets.PR_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_CLIENT_ID" = "true" ] && [ "$HAS_PRIVATE_KEY" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint ephemeral GitHub App installation token (1h, least-privilege)
+        id: pr-app-token
+        if: steps.check-pr-app.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.PR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Open or update weekly Copilot review Pull Request
         env:
-          GH_TOKEN: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.pr-app-token.outputs.token || secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          PR_APP_ENABLED: ${{ steps.check-pr-app.outputs.enabled }}
           BOT_TOKEN_SET: ${{ secrets.WEEKLY_PR_BOT_TOKEN != '' }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
           REVIEW_FILE: ${{ needs.review.outputs.review_file }}
           REVIEW_RANGE: ${{ needs.review.outputs.review_range }}
         run: |
@@ -170,19 +194,17 @@ jobs:
             echo "No weekly Copilot review changes detected."
             exit 0
           fi
-          if [ "$BOT_TOKEN_SET" != "true" ]; then
-            echo "::notice::WEEKLY_PR_BOT_TOKEN 미설정 — 기본 GITHUB_TOKEN으로 PR을 생성합니다(pull_request CI 자동 실행에는 WEEKLY_PR_BOT_TOKEN 필요)."
+          if [ "$PR_APP_ENABLED" != "true" ] && [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::notice::PR_APP_CLIENT_ID/PR_APP_PRIVATE_KEY 미설정 — 기본 GITHUB_TOKEN으로 서명 커밋 PR을 생성합니다(pull_request 필수 CI 자동 실행에는 개인 GitHub App 설정 필요)."
           fi
           BRANCH="chore/weekly-copilot-review"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
           PR_BODY="매주 월요일 오전 09:30 KST 자동 실행으로 기록된 증분 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
-          git add docs/reviews/
-          git commit -m "chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
-          git push --force origin "$BRANCH"
+          python3 scripts/create_verified_pr_commit.py \
+            --branch "$BRANCH" \
+            --headline "chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})" \
+            --allowed-prefix "docs/reviews/"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then
             gh pr create \

@@ -43,6 +43,7 @@ PATCH_PINNED_ACTIONS = {
     "actions/setup-node",
     "actions/upload-artifact",
     "actions/download-artifact",
+    "actions/create-github-app-token",
     "hashicorp/setup-terraform",
     "gitleaks/gitleaks-action",
     "aquasecurity/trivy-action",
@@ -153,6 +154,10 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     ):
         assert required in sec_text, f"security.yml 필수 보안 게이트 누락: {required}"
 
+    ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
+    for required in ("chore/weekly-*", "_staging/**"):
+        assert required in ci_text, f"ci.yml push 중복 방지 브랜치 제외 누락: {required}"
+
     weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
     weekly_wf = _load_yaml(WORKFLOWS_DIR / "weekly-report.yml")
     weekly_on = weekly_wf.get("on") or weekly_wf.get(True) or {}
@@ -166,6 +171,10 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "--preserve-missing",
         "--check",
         "weekly-verification-reports",
+        "actions/create-github-app-token@v3.4.0",
+        "PR_APP_CLIENT_ID",
+        "PR_APP_PRIVATE_KEY",
+        "scripts/create_verified_pr_commit.py",
         "WEEKLY_PR_BOT_TOKEN",
         "gh pr edit",
     ):
@@ -184,6 +193,10 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "--preserve-missing",
         "--check",
         "weekly-ops-reports",
+        "actions/create-github-app-token@v3.4.0",
+        "PR_APP_CLIENT_ID",
+        "PR_APP_PRIVATE_KEY",
+        "scripts/create_verified_pr_commit.py",
         "WEEKLY_PR_BOT_TOKEN",
     ):
         assert required in ops_text, f"weekly-ops-report.yml 필수 단계 누락: {required}"
@@ -198,13 +211,18 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     assert {"review", "open-pr"}.issubset(set(review_jobs.keys())), "weekly-copilot-review.yml은 review와 open-pr 2단계 권한 분리 잡을 유지해야 합니다."
     assert review_jobs["review"].get("permissions") == {"contents": "read"}, "review 잡은 읽기 전용(contents: read)이어야 합니다."
     assert review_jobs["open-pr"].get("needs") == "review", "open-pr 잡은 review 잡에 의존해야 합니다."
+    assert "PR_APP_PRIVATE_KEY" not in yaml.safe_dump(review_jobs["review"]), "review 잡에는 PR_APP_PRIVATE_KEY가 노출되면 안 됩니다."
     assert "COPILOT_GITHUB_TOKEN" not in yaml.safe_dump(review_jobs["open-pr"]), "open-pr 잡에는 COPILOT_GITHUB_TOKEN이 노출되면 안 됩니다."
     for required in (
         "dry_run",
         "COPILOT_GITHUB_TOKEN",
         "@github/copilot@1.0.125",
         "actions/download-artifact@",
+        "actions/create-github-app-token@v3.4.0",
+        "PR_APP_CLIENT_ID",
+        "PR_APP_PRIVATE_KEY",
         "scripts/weekly_copilot_review.py",
+        "scripts/create_verified_pr_commit.py",
         "--check",
         ":(exclude)docs/reviews/**",
         "weekly-copilot-reviews",
