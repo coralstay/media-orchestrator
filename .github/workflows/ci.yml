@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - uses: astral-sh/setup-uv@v7
         with:
@@ -43,42 +43,50 @@ jobs:
       - name: L1-L4 Fast Test Pyramid (unit · arch/ArchUnit · slice · contract)
         run: .venv/bin/pytest -v -m "unit or arch or slice or contract"
 
-      - uses: hashicorp/setup-terraform@v4
+      - uses: hashicorp/setup-terraform@v4.0.1
         with:
-          terraform_version: "~1.10"
+          terraform_version: "1.16.0"
           terraform_wrapper: false
 
-      - name: Validate & Unit-Test GCP Terraform (mock providers)
+      - name: Validate & Unit-Test GCP Terraform (mock providers) + Offline Cost Guardrail
         run: |
           terraform -chdir=deploy/gcp fmt -check -recursive
           terraform -chdir=deploy/gcp init -backend=false -input=false
           terraform -chdir=deploy/gcp validate
           terraform -chdir=deploy/gcp test
+          python3 deploy/gcp/check_cost_guardrails.py
 
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install, test, and build PDF upload frontend
+      - name: Install, test (JSON report), and build PDF upload frontend
         working-directory: frontend
         run: |
-          npm ci
-          npm run test
+          npm ci --no-audit --no-fund
+          npx vitest run --reporter=json --outputFile=vitest-report.json
           npm run build
+
+      - name: Upload Frontend Vitest JSON report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: frontend-vitest-report
+          path: frontend/vitest-report.json
 
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - uses: astral-sh/setup-uv@v7
         with:
@@ -99,13 +107,18 @@ jobs:
             --cov-report=json:ci-reports/coverage.json \
             --cov-fail-under=80
           .venv/bin/python scripts/generate_verification_reports.py --check
+          .venv/bin/python scripts/generate_verification_reports.py \
+            --ci-summary \
+            --junit ci-reports/pytest-l1-l4.junit.xml \
+            --coverage ci-reports/coverage.json \
+            --step-summary "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-xml
           path: coverage.xml
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: verification-reports-raw
           path: |
@@ -113,14 +126,14 @@ jobs:
             docs/reports/VERIFICATION_REPORT.md
             docs/reports/summary.json
 
-      - name: Publish Machine Verification Summary to GitHub Step Summary
+      - name: Publish Committed Machine Verification Summary to GitHub Step Summary
         run: cat docs/reports/VERIFICATION_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
   integration-and-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - uses: astral-sh/setup-uv@v7
         with:

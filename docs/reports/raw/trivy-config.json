@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a27227-7894-7052-873a-f8988c601d5e",
-  "CreatedAt": "2026-12-14T10:25:19.124023+09:00",
-  "ArtifactID": "sha256:accbd7e2822f1f22ab455eda4bb9ed8c43f8414e7d735b61c7911b3c8a5ed99f",
+  "ReportID": "01a27242-ea63-7514-a055-2a929982563d",
+  "CreatedAt": "2026-12-14T10:55:17.731335+09:00",
+  "ArtifactID": "sha256:d5269b041fbf4db65155204bd4df86f09550e0f0ece61faf7f40d7ad9b9839e9",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/media-orchestrator.git",
     "Branch": "main",
-    "Commit": "fffef0e4a6ae80c73c16002f1f129e3720c4dea2",
-    "CommitMsg": "feat(cost): Infracost v2 호환 cost_guard·Makefile·GCS 미완료 멀티파트 정리 및 cost.yml 수동 실행 지원",
+    "Commit": "ea0a75efb50d8bbe73ae3e2f17ff58ad19b2cd02",
+    "CommitMsg": "feat(pricing): Google Cloud Billing Catalog 서울 실시간 단가 조회 및 문서당 단위 원가 시뮬레이터 추가",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },

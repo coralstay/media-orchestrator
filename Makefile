@@ -11,7 +11,7 @@ PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate cost pricing sonar-up sonar-down frontend-test frontend-build
+.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -25,7 +25,7 @@ lint: ## 정적 분석·보안 규칙(Ruff S 포함)·죽은 코드(vulture)·�
 security: ## 비밀 유출(gitleaks)·코드 위협(Ruff S)·인프라/컨테이너 취약점(trivy) 일괄 스캔
 	$(RUFF) check --select S contracts document-core platform gateway-fastapi worker-document deploy scripts
 	@if command -v gitleaks >/dev/null 2>&1; then gitleaks detect --source . --no-git --redact --config .gitleaks.toml; fi
-	@if command -v trivy >/dev/null 2>&1; then trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs references --skip-dirs .venv --skip-dirs frontend/node_modules --skip-dirs deploy/gcp/.terraform .; fi
+	@if command -v trivy >/dev/null 2>&1; then trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs references --skip-dirs .venv --skip-dirs frontend/node_modules --skip-dirs deploy/gcp/.terraform --skip-dirs docs/reports .; fi
 
 sbom: ## CycloneDX 1.6 소프트웨어 자재 명세서(SBOM) 생성 (NIST SSDF / SLSA 공급망 표준)
 	trivy image --format cyclonedx --output sbom.cdx.json media-orchestrator:local
@@ -92,7 +92,11 @@ gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성·오프라인
 k8s-validate: ## 온프레미스 Kubernetes 매니페스트 스키마 검증(kubeconform)
 	kubeconform -strict -summary -skip Kustomization deploy/k8s
 
-cost: ## Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행 (v0.10 · v2 자동 호환)
+verify-cost: ## 오프라인 Terraform 정적 비용 가드레일 및 단가·상한 단위 테스트 검증
+	python3 deploy/gcp/check_cost_guardrails.py
+	$(PYTEST) -v tests/unit/test_cost_guardrails.py tests/unit/test_cost_guard.py tests/unit/test_live_pricing.py
+
+cost: verify-cost ## 오프라인 비용 가드레일 + Infracost 월간 GCP 비용 추정 및 $10 상한 가드 실행 (v0.10 · v2 자동 호환)
 	@REPORT="$$(mktemp -t media-orchestrator-infracost.XXXXXX.json)"; \
 	trap 'rm -f "$$REPORT"' EXIT; \
 	if infracost scan --help >/dev/null 2>&1; then \

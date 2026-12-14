@@ -40,7 +40,7 @@ jobs:
       AR_REPO: ${{ vars.GCP_AR_REPO || 'media-orchestrator' }}
       CLOUD_RUN_SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'media-orchestrator-gateway' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
         uses: google-github-actions/auth@v3
@@ -73,7 +73,7 @@ jobs:
           format: cyclonedx
           output: release-sbom.cdx.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-sbom-cyclonedx
           path: release-sbom.cdx.json

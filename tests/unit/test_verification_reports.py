@@ -140,3 +140,18 @@ def test_verify_existing_reports_detects_manual_tampering(tmp_path: Path, monkey
     report_md.write_text(mod.render_markdown(summary), encoding="utf-8")
     raw_file.write_text("[{\"code\":\"E501\"}]\n", encoding="utf-8")
     assert mod.verify_existing_reports(out_dir) == 1
+
+
+@pytest.mark.unit
+def test_ci_summary_and_cost_guardrails_formatter(tmp_path: Path) -> None:
+    from scripts.generate_verification_reports import format_metrics_summary, render_ci_summary
+
+    junit = tmp_path / "junit.xml"
+    junit.write_text('<testsuites><testsuite tests="70" failures="0" errors="0" skipped="0" time="4.2"/></testsuites>', encoding="utf-8")
+    cov = tmp_path / "cov.json"
+    cov.write_text(json.dumps({"totals": {"num_statements": 100, "covered_lines": 88, "num_branches": 20, "covered_branches": 15, "percent_covered": 85.83}}), encoding="utf-8")
+
+    summary_md = render_ci_summary(junit_path=junit, coverage_path=cov)
+    assert "70/70" in summary_md
+    assert "85.83%" in summary_md
+    assert "$10 오프라인 비용 가드레일 통과" in format_metrics_summary("cost_guardrails", {"exit_code": 0})

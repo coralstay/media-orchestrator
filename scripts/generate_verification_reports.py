@@ -24,9 +24,11 @@ import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from datetime import UTC, datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+_UTC_TZ = timezone(timedelta(0))
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT_DIR = REPO_ROOT / "docs" / "reports"
@@ -579,6 +581,29 @@ def collect_source_header(raw_dir: Path) -> dict[str, Any] | None:
     )
 
 
+def collect_cost_guardrails(raw_dir: Path) -> dict[str, Any] | None:
+    """오프라인 $10 Terraform 비용 가드레일 검사기 실행 결과를 JSON으로 기록한다."""
+    py_bin = resolve_binary("python3")
+    script_path = REPO_ROOT / "deploy" / "gcp" / "check_cost_guardrails.py"
+    if not py_bin or not script_path.is_file():
+        return None
+    out_path = raw_dir / "cost-guardrails.json"
+    rc, stdout, stderr, elapsed = run_tool([py_bin, "deploy/gcp/check_cost_guardrails.py"])
+    payload = {"exit_code": rc, "stdout": stdout.strip(), "stderr": stderr.strip()}
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return _make_entry(
+        "cost_guardrails",
+        "오프라인 $10 비용 가드레일 (check_cost_guardrails.py)",
+        "python3 stdlib",
+        "python3 deploy/gcp/check_cost_guardrails.py",
+        out_path,
+        rc,
+        elapsed,
+        {"exit_code": rc, "message": stdout.strip()},
+        rc == 0,
+    )
+
+
 def collect_vitest(raw_dir: Path) -> dict[str, Any] | None:
     """프론트엔드 Vitest 네이티브 JSON을 수집한다(npm·node_modules 존재 시)."""
     npm_bin = resolve_binary("npm")
@@ -616,6 +641,7 @@ def format_metrics_summary(tool_id: str, metrics: dict[str, Any]) -> str:
         "trivy_config": lambda m: f"통과 {m['passed_checks']}건 · CRITICAL {m['critical']} / HIGH {m['high']} / MEDIUM {m['medium']} / LOW {m['low']}",
         "kubeconform": lambda m: f"유효 {m['valid']}건 · 제외 {m.get('skipped', 0)}건 · 오류 {m['invalid']}건 (총 {m['resources']} 리소스)",
         "terraform_test": lambda m: f"통과 {m['passed']}건 (실패 {m['failed']}, 오류 {m['errored']})",
+        "cost_guardrails": lambda m: f"exit {m['exit_code']} ($10 오프라인 비용 가드레일 통과)" if m["exit_code"] == 0 else f"exit {m['exit_code']}",
         "actionlint": lambda m: f"워크플로 오류 {m['errors']}건",
         "source_header": lambda m: f"종료 코드 {m['exit_code']} (엄격 모드 위반 0건)" if m["exit_code"] == 0 else f"종료 코드 {m['exit_code']}",
         "vitest_frontend": lambda m: f"{m['passed']}/{m['tests']} 통과 ({m['suites']} 스위트, 실패 {m['failed']})",
@@ -711,6 +737,7 @@ def generate_all(out_dir: Path, *, step_summary: Path | None = None) -> int:
         lambda: [collect_trivy_config(raw_dir)],
         lambda: [collect_kubeconform(raw_dir)],
         lambda: [collect_terraform_test(raw_dir)],
+        lambda: [collect_cost_guardrails(raw_dir)],
         lambda: [collect_actionlint(raw_dir)],
         lambda: [collect_source_header(raw_dir)],
         lambda: [collect_vitest(raw_dir)],
@@ -724,7 +751,7 @@ def generate_all(out_dir: Path, *, step_summary: Path | None = None) -> int:
     summary = {
         "schema_version": 1,
         "git_commit_sha": git_head_sha(),
-        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at_utc": datetime.now(_UTC_TZ).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "overall_status": overall,
         "passed_tools": passed_count,
         "total_tools": len(tools),
@@ -740,12 +767,41 @@ def generate_all(out_dir: Path, *, step_summary: Path | None = None) -> int:
     return 0 if overall == "PASS" else 1
 
 
+def render_ci_summary(*, junit_path: Path | None, coverage_path: Path | None) -> str:
+    """GitHub Actions 실행 직후 현재 러너의 JUnit XML과 coverage JSON을 즉시 파싱해 Step Summary 마크다운을 생성한다."""
+    lines = ["## media-orchestrator CI 실시간 기계 실측 요약 (pytest · coverage.py)", ""]
+    if junit_path and junit_path.is_file():
+        jm = parse_junit_xml(junit_path)
+        lines.append(
+            f"- **L1~L4 pytest**: `{jm['passed']}/{jm['tests']}` 통과 "
+            f"(실패 `{jm['failures']}`, 오류 `{jm['errors']}`, `{jm['duration_s']}s`)"
+        )
+    if coverage_path and coverage_path.is_file():
+        cm = parse_coverage_json(coverage_path)
+        lines.append(
+            f"- **L9 coverage.py**: 줄 `{cm['line_percent']}%` (`{cm['covered_lines']}/{cm['statements']}`) · "
+            f"분기 `{cm['branch_percent']}%` (`{cm['covered_branches']}/{cm['branches']}`) · 종합 `{cm['combined_percent']}%`"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="기계 생성 실측 검증 리포트 수집·검증 CLI")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="리포트 출력 디렉터리")
     parser.add_argument("--check", action="store_true", help="기존 원시 리포트 SHA-256과 마크다운 일치 여부만 검증")
+    parser.add_argument("--ci-summary", action="store_true", help="현재 CI 실행 산출물로 Step Summary 마크다운만 출력")
+    parser.add_argument("--junit", type=Path, default=None, help="--ci-summary용 JUnit XML 경로")
+    parser.add_argument("--coverage", type=Path, default=None, help="--ci-summary용 coverage.py JSON 경로")
     parser.add_argument("--step-summary", type=Path, default=None, help="GitHub Actions Step Summary 출력 경로")
     args = parser.parse_args(argv)
+    if args.ci_summary:
+        md = render_ci_summary(junit_path=args.junit, coverage_path=args.coverage)
+        print(md)
+        if args.step_summary is not None:
+            with args.step_summary.open("a", encoding="utf-8") as fh:
+                fh.write(md + "\n")
+        return 0
     if args.check:
         return verify_existing_reports(args.out_dir)
     return generate_all(args.out_dir, step_summary=args.step_summary)

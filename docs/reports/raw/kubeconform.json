@@ -17,17 +17,17 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/namespace.yaml",
-      "kind": "Namespace",
-      "name": "media-orchestrator",
+      "filename": "deploy/k8s/configmap.yaml",
+      "kind": "ConfigMap",
+      "name": "media-orchestrator-config",
       "version": "v1",
       "status": "statusValid",
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/configmap.yaml",
-      "kind": "ConfigMap",
-      "name": "media-orchestrator-config",
+      "filename": "deploy/k8s/namespace.yaml",
+      "kind": "Namespace",
+      "name": "media-orchestrator",
       "version": "v1",
       "status": "statusValid",
       "msg": ""

@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "[COST GATE PASS] Terraform static guardrails verified (managed Cloud Run min=0/max=1/1vCPU/1Gi/cpu_idle=true, no SQL/GKE/GPU, 14,000 KRW budget, GCS/AR cleanup).",
+  "stderr": ""
+}

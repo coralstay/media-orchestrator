@@ -173,7 +173,7 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 | [실무 10대 장애 유형 및 방어 코드 매트릭스](docs/operations/PRODUCTION_FAILURE_DEFENSES.md) | 좀비 작업 회수·ShedLock 분산 잠금·CleanupBudget·vLLM 회로 차단기·PDF 폭탄·로그 비밀 마스킹·관리자 감사 로그 |
 | [운영 장애 대응 런북](docs/operations/INCIDENT_RUNBOOK.md) | 실패율 급등·DLQ 적체·지연·메모리 폭주·vLLM 과부하·보안 공격 급증 대응 절차 |
 | [OWASP 보안 감사 및 공급망 통제 리포트](docs/security/OWASP_SECURITY_AUDIT.md) | OWASP Top 10 · API Security Top 10 · 제로 트러스트 인증 · 악성 PDF 방어 · Trivy/SBOM/SLSA 감사 매트릭스 |
-| [기계 생성 실측 검증 리포트 (11종 도구 원시 출력)](docs/reports/VERIFICATION_REPORT.md) | `pytest`(JUnit XML)·`coverage.py`(JSON)·`mut-audit`(AST 변이)·`Ruff`·`gitleaks`·`Trivy`·`kubeconform`·`Terraform test`·`actionlint`·`source-header`·`Vitest` 원시 리포트 및 `SHA-256` 무결성 대조 |
+| [기계 생성 실측 검증 리포트 (12종 도구 원시 출력)](docs/reports/VERIFICATION_REPORT.md) | `pytest`(JUnit XML)·`coverage.py`(JSON)·`mut-audit`(AST 변이)·`Ruff`·`gitleaks`·`Trivy`·`kubeconform`·`Terraform test`·`오프라인 $10 비용 가드레일`·`actionlint`·`source-header`·`Vitest` 원시 리포트 및 `SHA-256` 무결성 대조 |
 | [참고 도서·공식 문서 목록](references/MANIFEST.md) | 설계에 반영한 도서 44종, 공식 문서 35종, 오픈소스 34종 카탈로그 |
 
 ## 라이선스 및 출처 고지
