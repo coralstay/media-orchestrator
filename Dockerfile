@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # ── Stage 0: 프론트엔드 PDF 업로드 스튜디오 정적 빌드 (런타임 이미지에 Node.js 미포함) ──
-FROM node:24-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
