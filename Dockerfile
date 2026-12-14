@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # ── Stage 0: 프론트엔드 PDF 업로드 스튜디오 정적 빌드 (런타임 이미지에 Node.js 미포함) ──
-FROM node:24-alpine AS frontend-builder
+FROM node:26-alpine AS frontend-builder
 
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -9,7 +9,7 @@ COPY frontend ./
 RUN npm run build
 
 # ── Stage 1: uv.lock 고정 의존성 설치 및 빌드 전용 도구 제거 ──────────────────────
-FROM python:3.14-slim AS builder
+FROM python:3.15-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.12.9 /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -31,7 +31,7 @@ COPY worker-document ./worker-document
 RUN uv sync --frozen --no-dev --extra backend --no-editable --no-cache
 
 # ── Stage 2: 최소 권한(UID 10001) 비루트 런타임 이미지 ──────────────────────────────
-FROM python:3.14-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
