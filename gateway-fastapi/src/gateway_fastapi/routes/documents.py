@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from gateway_fastapi.document_presenters import (
     ARTIFACT_CONTENT_TYPES,
@@ -61,7 +62,7 @@ from media_platform.db.repository import (
     PreconditionFailedError,
 )
 from media_platform.observability import get_logger, get_metrics, new_trace_id
-from media_platform.settings import PlatformSettings
+from media_platform.settings import DispatchMode, PlatformSettings
 from media_platform.storage import StoragePort
 
 __all__ = [
@@ -362,14 +363,25 @@ async def submit_document_job(  # ---- 2
     job_id = persisted_row.job_id
     target_queue = "document.vlm" if form.vlm_backend != VlmBackend.NONE else "document.ingest"
     try:
-        _enqueue_or_raise_503(container.dispatcher, job_id=job_id, trace_id=trace_id, queue=target_queue)
+        await run_in_threadpool(
+            _enqueue_or_raise_503,
+            container.dispatcher,
+            job_id=job_id,
+            trace_id=trace_id,
+            queue=target_queue,
+        )
     except ProblemDetailError:
         container.repo.delete_unstarted_job(job_id)
         raise
     get_metrics().jobs_submitted.labels(extractor=form.extractor.value, vlm_backend=form.vlm_backend.value).inc()
     _LOG.info("document_job_queued", job_id=job_id, trace_id=trace_id, queue=target_queue, bytes=len(raw_bytes))
     response.headers["Location"] = f"/v1/documents/jobs/{job_id}"
-    return present_job_response(persisted_row, container.repo, response=response)
+    latest_row = (
+        container.repo.get_job(job_id) or persisted_row
+        if container.settings.dispatch_mode == DispatchMode.INLINE
+        else persisted_row
+    )
+    return present_job_response(latest_row, container.repo, response=response)
 
 
 @router.get("/jobs", response_model=DocumentJobListResponse, summary="도큐먼트 작업 목록 조회 (RFC 8288 Link 페이지네이션)")

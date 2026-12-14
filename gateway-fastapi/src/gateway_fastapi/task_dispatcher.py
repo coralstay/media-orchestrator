@@ -118,10 +118,11 @@ class InMemoryTaskDispatcher:
 
 
 class InlineSubprocessTaskDispatcher:
-    """브로커 없는 서버리스 Cloud Run(min=0)용 동시성 제한·좀비 회수 포함 격리 하위 프로세스 디스패처."""
+    """브로커 없는 서버리스 Cloud Run(min=0, cpu_idle=true)용 요청 수명 내 격리 하위 프로세스 디스패처."""
 
-    def __init__(self, *, max_concurrency: int = 2) -> None:
+    def __init__(self, *, max_concurrency: int = 2, timeout_seconds: float = 95.0) -> None:
         self._semaphore = threading.BoundedSemaphore(max(1, max_concurrency))
+        self._timeout_seconds = max(10.0, timeout_seconds)
 
     def enqueue_document_job(self, *, job_id: str, trace_id: str, queue: str = "document.ingest") -> str:
         _ = queue
@@ -133,19 +134,17 @@ class InlineSubprocessTaskDispatcher:
                 [sys.executable, "-m", "document_worker.inline_job_runner", job_id, trace_id],
                 close_fds=True,
             )
-        except Exception:
-            self._semaphore.release()
-            raise
-
-        def _reap_child() -> None:
-            try:
-                wait_fn = getattr(proc, "wait", None)
-                if callable(wait_fn):
+            wait_fn = getattr(proc, "wait", None)
+            if callable(wait_fn):
+                try:
+                    wait_fn(timeout=self._timeout_seconds)
+                except subprocess.TimeoutExpired:
+                    kill_fn = getattr(proc, "kill", None)
+                    if callable(kill_fn):
+                        kill_fn()
                     wait_fn()
-            finally:
-                self._semaphore.release()
-
-        threading.Thread(target=_reap_child, name=f"reap-{task_id}", daemon=True).start()
+        finally:
+            self._semaphore.release()
         return task_id
 
 
