@@ -1,0 +1,82 @@
+{
+  "resources": [
+    {
+      "filename": "deploy/k8s/kustomization.yaml",
+      "kind": "Kustomization",
+      "name": "",
+      "version": "kustomize.config.k8s.io/v1beta1",
+      "status": "statusSkipped",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/secret.example.yaml",
+      "kind": "Secret",
+      "name": "media-orchestrator-secrets",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/namespace.yaml",
+      "kind": "Namespace",
+      "name": "media-orchestrator",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/configmap.yaml",
+      "kind": "ConfigMap",
+      "name": "media-orchestrator-config",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/services.yaml",
+      "kind": "Service",
+      "name": "media-orchestrator-gateway",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/services.yaml",
+      "kind": "Service",
+      "name": "media-orchestrator-worker-metrics",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/services.yaml",
+      "kind": "NetworkPolicy",
+      "name": "gateway-ingress-only",
+      "version": "networking.k8s.io/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/gateway-deployment.yaml",
+      "kind": "Deployment",
+      "name": "media-orchestrator-gateway",
+      "version": "apps/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/worker-deployment.yaml",
+      "kind": "Deployment",
+      "name": "media-orchestrator-worker",
+      "version": "apps/v1",
+      "status": "statusValid",
+      "msg": ""
+    }
+  ],
+  "summary": {
+    "valid": 8,
+    "invalid": 0,
+    "errors": 0,
+    "skipped": 1
+  }
+}

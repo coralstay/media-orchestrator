@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "git_commit_sha": "fffef0e4a6ae80c73c16002f1f129e3720c4dea2",
+  "generated_at_utc": "2026-12-14T01:25:23Z",
+  "overall_status": "PASS",
+  "passed_tools": 11,
+  "total_tools": 11,
+  "tools": [
+    {
+      "id": "pytest_l1_l4",
+      "title": "L1~L4 테스트 피라미드 (단위·ArchUnit·슬라이스·계약)",
+      "version": "pytest 9.2.0",
+      "command": "pytest -m 'unit or arch or slice or contract' --junitxml=docs/reports/raw/pytest-l1-l4.junit.xml --cov=<5개 패키지> --cov-branch --cov-report=json:docs/reports/raw/coverage.json --cov-fail-under=80",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 6.564,
+      "raw_file": "docs/reports/raw/pytest-l1-l4.junit.xml",
+      "sha256": "6026df52de3711c2bb5c7d275993e1e35c1cb13f2abb572cf75392527e792445",
+      "metrics": {
+        "tests": 65,
+        "passed": 65,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "duration_s": 5.797
+      }
+    },
+    {
+      "id": "coverage_l9",
+      "title": "L9 줄·분기 커버리지 (coverage.py)",
+      "version": "pytest 9.2.0",
+      "command": "pytest -m 'unit or arch or slice or contract' --junitxml=docs/reports/raw/pytest-l1-l4.junit.xml --cov=<5개 패키지> --cov-branch --cov-report=json:docs/reports/raw/coverage.json --cov-fail-under=80",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 6.564,
+      "raw_file": "docs/reports/raw/coverage.json",
+      "sha256": "ebb329d08a7d3b03f4060b87e91d4baeee1f3203e0a58f170659f343fe1f4f9a",
+      "metrics": {
+        "statements": 5387,
+        "covered_lines": 4747,
+        "line_percent": 88.12,
+        "branches": 1352,
+        "covered_branches": 970,
+        "branch_percent": 71.75,
+        "combined_percent": 84.83
+      }
+    },
+    {
+      "id": "mutation_l8",
+      "title": "L8 AST 변이 테스트 (preflight.py 보안 경계)",
+      "version": "mut-audit.py (AST)",
+      "command": "python mut-audit.py document-core/src/document_core/ingestion/preflight.py --test-cmd '-m pytest -q document-core/tests/test_preflight_and_security.py' --min-score 75 --json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 23.319,
+      "raw_file": "docs/reports/raw/mutation-preflight.json",
+      "sha256": "eff8c66aa39754b984a4ab627e30695bfea065efe1846d17b191f8290224bfc4",
+      "metrics": {
+        "target": "document-core/src/document_core/ingestion/preflight.py",
+        "total_mutants": 16,
+        "killed": 16,
+        "survived": 0,
+        "score_percent": 100.0,
+        "min_score_percent": 75.0
+      }
+    },
+    {
+      "id": "ruff",
+      "title": "정적 분석 · 보안 규칙 (Ruff + Bandit S)",
+      "version": "ruff 0.17.7",
+      "command": "ruff check --output-format=json <전체 파이썬 패키지>",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.069,
+      "raw_file": "docs/reports/raw/ruff.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "metrics": {
+        "violations": 0,
+        "security_s_violations": 0
+      }
+    },
+    {
+      "id": "gitleaks",
+      "title": "비밀 키 유출 감사 (gitleaks)",
+      "version": "8.30.1",
+      "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.517,
+      "raw_file": "docs/reports/raw/gitleaks.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "metrics": {
+        "findings": 0
+      }
+    },
+    {
+      "id": "trivy_config",
+      "title": "인프라·Dockerfile 설정 보안 감사 (Trivy config)",
+      "version": "Version: 0.74.0",
+      "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 2.576,
+      "raw_file": "docs/reports/raw/trivy-config.json",
+      "sha256": "5756c7118b2304afc3cb834d1539178a0a71cdeb5c59baaf3b58c2e176629aaf",
+      "metrics": {
+        "passed_checks": 186,
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      }
+    },
+    {
+      "id": "kubeconform",
+      "title": "Kubernetes 매니페스트 스키마 검증 (kubeconform)",
+      "version": "v0.8.0",
+      "command": "kubeconform -strict -verbose -summary -output json -skip Kustomization deploy/k8s",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.27,
+      "raw_file": "docs/reports/raw/kubeconform.json",
+      "sha256": "6cdc0a5f4e5e90137b9140e2c0aa4dca2bf1e7e8a74223be1af8755ab92b5a99",
+      "metrics": {
+        "resources": 9,
+        "valid": 8,
+        "skipped": 1,
+        "invalid": 0
+      }
+    },
+    {
+      "id": "terraform_test",
+      "title": "GCP Terraform 오프라인 단위 테스트 (terraform test)",
+      "version": "Terraform v1.16.0",
+      "command": "terraform -chdir=deploy/gcp test -json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.511,
+      "raw_file": "docs/reports/raw/terraform-test.jsonl",
+      "sha256": "1a5e6e9dcd8105e530dd2f0ab42de89b56786492fa0bae498cf00665d6dcd550",
+      "metrics": {
+        "passed": 4,
+        "failed": 0,
+        "errored": 0
+      }
+    },
+    {
+      "id": "actionlint",
+      "title": "GitHub Actions 워크플로 검사 (actionlint)",
+      "version": "1.7.12",
+      "command": "actionlint -format '{{json .}}'",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.178,
+      "raw_file": "docs/reports/raw/actionlint.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "metrics": {
+        "errors": 0
+      }
+    },
+    {
+      "id": "source_header",
+      "title": "소스·문서 4절 헤더 정합성 (source-header)",
+      "version": "source-header --strict",
+      "command": "source-header lint --strict .",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.412,
+      "raw_file": "docs/reports/raw/source-header.json",
+      "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
+      "metrics": {
+        "exit_code": 0
+      }
+    },
+    {
+      "id": "vitest_frontend",
+      "title": "프론트엔드 단위·슬라이스 테스트 (Vitest)",
+      "version": "npm 11.19.0",
+      "command": "cd frontend && npx vitest run --reporter=json --outputFile=../docs/reports/raw/frontend-vitest.json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 1.4,
+      "raw_file": "docs/reports/raw/frontend-vitest.json",
+      "sha256": "58eadedf6e981bb7bf634ca794c081fe8aa0c0cf203418b96828c3c44644097e",
+      "metrics": {
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "suites": 4
+      }
+    }
+  ]
+}

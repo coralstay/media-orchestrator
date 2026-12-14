@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "tool": "mut-audit",
+  "version": "0.1.0",
+  "verdict": "PASS",
+  "min_score_percent": 75.0,
+  "target_files": [
+    "document-core/src/document_core/ingestion/preflight.py"
+  ],
+  "baseline_duration_seconds": 0.411,
+  "summary": {
+    "total_candidates": 16,
+    "killed": 16,
+    "timeout": 0,
+    "survived": 0,
+    "equivalent": 0,
+    "uncovered_skip": 0,
+    "error": 0,
+    "mutation_score_percent": 100.0
+  },
+  "survivors": []
+}

@@ -88,18 +88,33 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --frozen --extra backend --extra dev
 
-      - name: L9 Line & Branch Coverage Floor (>=80%)
+      - name: L9 Line & Branch Coverage Floor (>=80%) and Machine Reports
         run: |
+          mkdir -p ci-reports
           .venv/bin/pytest -m "unit or arch or slice or contract" \
+            --junitxml=ci-reports/pytest-l1-l4.junit.xml \
             --cov=document_core --cov=media_contracts --cov=media_platform \
             --cov=gateway_fastapi --cov=document_worker \
             --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml \
+            --cov-report=json:ci-reports/coverage.json \
             --cov-fail-under=80
+          .venv/bin/python scripts/generate_verification_reports.py --check
 
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-xml
           path: coverage.xml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verification-reports-raw
+          path: |
+            ci-reports/
+            docs/reports/VERIFICATION_REPORT.md
+            docs/reports/summary.json
+
+      - name: Publish Machine Verification Summary to GitHub Step Summary
+        run: cat docs/reports/VERIFICATION_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
   integration-and-e2e:
     runs-on: ubuntu-24.04

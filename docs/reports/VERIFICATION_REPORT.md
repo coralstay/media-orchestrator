@@ -1,0 +1,50 @@
+---
+title: verification-report
+description: 각 검증 도구의 네이티브 기계 출력(XML/JSON/JSONL)을 자동 파싱해 생성한 실측 검증 리포트
+authors: [coralstay]
+license: AGPL-3.0-only
+status: draft
+created_date: '2026-12-14'
+updated_date: '2026-12-14'
+---
+
+# 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)
+
+> 이 문서는 수작업으로 수치를 옮겨 적지 않고 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구를 직접 실행해 얻은 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.
+
+- **기준 커밋 (`HEAD`)**: `fffef0e4a6ae80c73c16002f1f129e3720c4dea2`
+- **생성 시각 (`UTC`)**: `2026-12-14T01:25:23Z`
+- **전체 판정**: **`PASS`** (`11/11` 도구 통과)
+- **로컬 재현 명령**: `make report` *(무결성 대조: `python3 scripts/generate_verification_reports.py --check`)*
+
+## 1. 도구별 기계 실측 결과 요약
+
+| 검증 항목 | 판정 | 기계 추출 실측 수치 | 원시 리포트 파일 | 소요 |
+| :--- | :---: | :--- | :--- | ---: |
+| **L1~L4 테스트 피라미드 (단위·ArchUnit·슬라이스·계약)** | `PASS` | 65/65 통과 (실패 0, 오류 0, 5.797s) | [`raw/pytest-l1-l4.junit.xml`](./raw/pytest-l1-l4.junit.xml) | `6.564s` |
+| **L9 줄·분기 커버리지 (coverage.py)** | `PASS` | 줄 88.12% (4747/5387) · 분기 71.75% (970/1352) · 종합 84.83% | [`raw/coverage.json`](./raw/coverage.json) | `6.564s` |
+| **L8 AST 변이 테스트 (preflight.py 보안 경계)** | `PASS` | 변이 점수 100.0% (사멸 16/16, 생존 0, 기준 75.0%) | [`raw/mutation-preflight.json`](./raw/mutation-preflight.json) | `23.319s` |
+| **정적 분석 · 보안 규칙 (Ruff + Bandit S)** | `PASS` | 전체 위반 0건 (보안 S 규칙 0건) | [`raw/ruff.json`](./raw/ruff.json) | `0.069s` |
+| **비밀 키 유출 감사 (gitleaks)** | `PASS` | 비밀 유출 0건 | [`raw/gitleaks.json`](./raw/gitleaks.json) | `0.517s` |
+| **인프라·Dockerfile 설정 보안 감사 (Trivy config)** | `PASS` | 통과 186건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `2.576s` |
+| **Kubernetes 매니페스트 스키마 검증 (kubeconform)** | `PASS` | 유효 8건 · 제외 1건 · 오류 0건 (총 9 리소스) | [`raw/kubeconform.json`](./raw/kubeconform.json) | `0.27s` |
+| **GCP Terraform 오프라인 단위 테스트 (terraform test)** | `PASS` | 통과 4건 (실패 0, 오류 0) | [`raw/terraform-test.jsonl`](./raw/terraform-test.jsonl) | `0.511s` |
+| **GitHub Actions 워크플로 검사 (actionlint)** | `PASS` | 워크플로 오류 0건 | [`raw/actionlint.json`](./raw/actionlint.json) | `0.178s` |
+| **소스·문서 4절 헤더 정합성 (source-header)** | `PASS` | 종료 코드 0 (엄격 모드 위반 0건) | [`raw/source-header.json`](./raw/source-header.json) | `0.412s` |
+| **프론트엔드 단위·슬라이스 테스트 (Vitest)** | `PASS` | 9/9 통과 (4 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `1.4s` |
+
+## 2. 원시 아티팩트 무결성 (`SHA-256`) 및 실행 명령
+
+| 도구 ID | 버전 | 원시 파일 `SHA-256` (앞 16자리) | 실행 명령 |
+| :--- | :--- | :--- | :--- |
+| `pytest_l1_l4` | `pytest 9.2.0` | `6026df52de3711c2...` | `pytest -m 'unit or arch or slice or contract' --junitxml=docs/reports/raw/pytest-l1-l4.junit.xml --cov=<5개 패키지> --cov-branch --cov-report=json:docs/reports/raw/coverage.json --cov-fail-under=80` |
+| `coverage_l9` | `pytest 9.2.0` | `ebb329d08a7d3b03...` | `pytest -m 'unit or arch or slice or contract' --junitxml=docs/reports/raw/pytest-l1-l4.junit.xml --cov=<5개 패키지> --cov-branch --cov-report=json:docs/reports/raw/coverage.json --cov-fail-under=80` |
+| `mutation_l8` | `mut-audit.py (AST)` | `eff8c66aa39754b9...` | `python mut-audit.py document-core/src/document_core/ingestion/preflight.py --test-cmd '-m pytest -q document-core/tests/test_preflight_and_security.py' --min-score 75 --json` |
+| `ruff` | `ruff 0.17.7` | `37517e5f3dc66819...` | `ruff check --output-format=json <전체 파이썬 패키지>` |
+| `gitleaks` | `8.30.1` | `37517e5f3dc66819...` | `gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json` |
+| `trivy_config` | `Version: 0.74.0` | `5756c7118b2304af...` | `trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .` |
+| `kubeconform` | `v0.8.0` | `6cdc0a5f4e5e9013...` | `kubeconform -strict -verbose -summary -output json -skip Kustomization deploy/k8s` |
+| `terraform_test` | `Terraform v1.16.0` | `1a5e6e9dcd8105e5...` | `terraform -chdir=deploy/gcp test -json` |
+| `actionlint` | `1.7.12` | `37517e5f3dc66819...` | `actionlint -format '{{json .}}'` |
+| `source_header` | `source-header --strict` | `0765c95806b10add...` | `source-header lint --strict .` |
+| `vitest_frontend` | `npm 11.19.0` | `58eadedf6e981bb7...` | `cd frontend && npx vitest run --reporter=json --outputFile=../docs/reports/raw/frontend-vitest.json` |

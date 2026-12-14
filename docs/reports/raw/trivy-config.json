@@ -1,0 +1,98 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.74.0"
+  },
+  "ReportID": "01a27227-7894-7052-873a-f8988c601d5e",
+  "CreatedAt": "2026-12-14T10:25:19.124023+09:00",
+  "ArtifactID": "sha256:accbd7e2822f1f22ab455eda4bb9ed8c43f8414e7d735b61c7911b3c8a5ed99f",
+  "ArtifactName": ".",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "git@github.com:coralstay/media-orchestrator.git",
+    "Branch": "main",
+    "Commit": "fffef0e4a6ae80c73c16002f1f129e3720c4dea2",
+    "CommitMsg": "feat(cost): Infracost v2 호환 cost_guard·Makefile·GCS 미완료 멀티파트 정리 및 cost.yml 수동 실행 지원",
+    "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
+    "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
+  },
+  "Results": [
+    {
+      "Target": "Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 20,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/gcp",
+      "Class": "config",
+      "Type": "terraform",
+      "MisconfSummary": {
+        "Successes": 22,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/gcp/main.tf",
+      "Class": "config",
+      "Type": "terraform"
+    },
+    {
+      "Target": "deploy/k8s/configmap.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/k8s/gateway-deployment.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/k8s/namespace.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/k8s/secret.example.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/k8s/services.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    },
+    {
+      "Target": "deploy/k8s/worker-deployment.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "MisconfSummary": {
+        "Successes": 24,
+        "Failures": 0
+      }
+    }
+  ]
+}
