@@ -12,6 +12,7 @@
 // [확인] frontend/src/__tests__/App.test.tsx 슬라이스 테스트로 검증한다.
 // [한계] 인증 키는 호출 시 헤더(X-API-Key)로만 전달하며 번들이나 영구 저장소에 기록하지 않는다.
 import type {
+  CapabilitiesSnapshot,
   DocumentJob,
   DocumentJobList,
   ExtractorBackend,
@@ -90,6 +91,34 @@ export async function fetchReadiness(signal?: AbortSignal): Promise<ReadinessSta
     return (await response.json()) as ReadinessStatus;
   } catch {
     return { ready: false, database: false, storage: false };
+  }
+}
+
+export async function fetchCapabilities(
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<CapabilitiesSnapshot | null> {
+  try {
+    const response = await fetch("/v1/capabilities", {
+      headers: buildAuthHeaders(apiKey),
+      signal,
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as Partial<CapabilitiesSnapshot>;
+    if (!payload || typeof payload.features !== "object" || payload.features === null) {
+      return null;
+    }
+    return {
+      environment: payload.environment ?? "production",
+      principal: payload.principal ?? "anonymous",
+      role: payload.role ?? "anonymous",
+      features: payload.features,
+      release_flags: Array.isArray(payload.release_flags) ? payload.release_flags : [],
+    };
+  } catch {
+    return null;
   }
 }
 

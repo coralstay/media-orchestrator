@@ -25,7 +25,7 @@ updated_date: '2026-12-14'
 | **병합 방식** | **`Squash and merge` 전용** (`allow_squash_merge: true`, `allow_merge_commit: false`, `allow_rebase_merge: false`, `required_linear_history: true`, `allow_auto_merge: true`) |
 | **브랜치 정리** | 병합 직후 단기 브랜치 자동 삭제 (`delete_branch_on_merge: true`) |
 | **보호 및 무결성** | `main` 필수 상태 검사 7종(`fast-gates`, `coverage`, `integration-and-e2e`, `secret-and-sast`, `iac-and-container-scan`, `frontend`, `sonar`) · 병합 전 최신화(`strict: true`) · 서명 커밋 필수(`required_signatures: true`) · 강제 푸시/삭제 차단 |
-| **릴리스 및 구버전 핫픽스** | 기본은 `main` 트렁크 즉시 배포(`deploy.yml` 무중단 후보 배포·자동 롤백) + 릴리스 시점 `vX.Y.Z` 태그. 온프레미스 구버전 고객사 긴급 패치가 실제 필요할 때만 해당 태그에서 `release/vX.Y`를 **사후 분기**해 `main` 수정 커밋을 `cherry-pick` |
+| **릴리스 및 구버전 핫픽스** | **배포 버튼은 사람이 직접 실행(지속적 전달, `workflow_dispatch` 전용)**: `deploy_env=dev`는 외부 트래픽 0% 개발 프리뷰 태그 주소(`dev---...`)에 배포, `deploy_env=prod`는 후보 사전 검수 후 외부 운영 100% 전환. 화면·기능 분기는 서버 단일 정본(`/v1/capabilities`)과 `enforce_feature()` + 프론트엔드 `FeatureGate`로 제어. 온프레미스 구버전 긴급 패치가 실제 필요할 때만 태그(`vX.Y.Z`)에서 `release/vX.Y`를 **사후 분기**해 `cherry-pick` |
 
 ---
 
@@ -38,9 +38,10 @@ flowchart TD
     PR --> SONAR["sonar.yml (임시 SonarQube 품질 게이트)"]
     PR --> COST["cost.yml (정적 비용 가드 · Infracost 월 $10 상한)"]
 
-    MAIN["main 브랜치 푸시"] --> DEPLOY["deploy.yml (ci.yml 재호출 -> CVE 차단 -> SLSA 증명 -> Cloud Run 배포 · 실패 시 롤백)"]
+    MAIN["main 브랜치 병합 · 푸시"] --> CI
     MAIN --> SEC
     MAIN --> COST
+    MANUAL["사람 수동 배포 버튼 (workflow_dispatch: dev / prod)"] --> DEPLOY["deploy.yml (ci.yml 재호출 -> CVE 차단 -> SLSA 증명 -> dev 프리뷰 태그 또는 prod 후보 검수 후 무중단 전환)"]
 
     DAILY["매일 03:00 한국 표준시 (18:00 협정 세계시)"] --> SEC
 
@@ -56,11 +57,11 @@ flowchart TD
 
 | 구성 파일 | 트리거 · 주기 | 핵심 검증·처리 단계 | 산출물 · 반영 방식 | 필요 비밀값 · 저장소 변수 |
 | :--- | :--- | :--- | :--- | :--- |
-| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 풀 리퀘스트, `main` 제외 푸시, `workflow_call` | ① `fast-gates`: `Ruff` + `Bandit S`, `pytest` L1~L4, `Terraform fmt/validate/test`, 오프라인 비용 가드레일<br>② `frontend`: `npm ci`, `Vitest` 보고서, 빌드<br>③ `coverage`: 줄·분기 커버리지 `>=80%`, `docs/reports/` 무결성 대조(`--check`)<br>④ `integration-and-e2e`: `Docker Compose` 전체 스택 기동 후 L5 통합·L6 종단간 테스트 | `frontend-vitest-report`, `coverage-xml`, `verification-reports-raw` 아티팩트 및 실행 요약 출력 | 없음 (기본 `GITHUB_TOKEN`) |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 풀 리퀘스트, `chore/weekly-*`·`_staging/**` 제외 푸시(`main` 포함), `workflow_call` | ① `fast-gates`: `Ruff` + `Bandit S`, `pytest` L1~L4, `Terraform fmt/validate/test`, 오프라인 비용 가드레일<br>② `frontend`: `npm ci`, `Vitest` 보고서, 빌드<br>③ `coverage`: 줄·분기 커버리지 `>=80%`, `docs/reports/` 무결성 대조(`--check`)<br>④ `integration-and-e2e`: `Docker Compose` 전체 스택 기동 후 L5 통합·L6 종단간 테스트 | `frontend-vitest-report`, `coverage-xml`, `verification-reports-raw` 아티팩트 및 실행 요약 출력 | 없음 (기본 `GITHUB_TOKEN`) |
 | [`.github/workflows/security.yml`](../../.github/workflows/security.yml) | 풀 리퀘스트, `main` 푸시, 매일 03:00 한국 표준시(`0 18 * * *`), 수동 실행 | ① `secret-and-sast`: 전체 이력 `Gitleaks`, `Ruff --select S`, 프론트엔드 `npm audit --audit-level=high`<br>② `iac-and-container-scan`: `Checkov`(하드 게이트, `soft_fail: false`), `Trivy` 설정·컨테이너 취약점 차단(`HIGH`/`CRITICAL`), `SARIF` 보안 탭 업로드, `CycloneDX` 소프트웨어 자재 명세서 생성 | GitHub Security `SARIF` 경고, `container-sbom-cyclonedx` 아티팩트 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/sonar.yml`](../../.github/workflows/sonar.yml) | 풀 리퀘스트, 수동 실행 | 임시 `PostgreSQL 17` + `SonarQube Community` 서비스 컨테이너 기동, L1~L4 분기 커버리지 생성 후 `sonar-scanner-cli` 품질 게이트 대기 | 품질 게이트 통과/차단 | 없음 (매 실행마다 임시 관리자 비밀번호·토큰 자동 생성) |
 | [`.github/workflows/cost.yml`](../../.github/workflows/cost.yml) | `deploy/gcp/**`·`infracost*.yml`·`scripts/cost_guard.py` 변경 풀 리퀘스트/`main` 푸시, 수동 실행 | 오프라인 정적 비용 가드레일(`deploy/gcp/check_cost_guardrails.py`) 항상 강제 → 인증 토큰 존재 시 `Infracost` v2 또는 v0.10 실행 후 `scripts/cost_guard.py`로 월 `$10 USD` 상한 강제 | `$GITHUB_STEP_SUMMARY` 요약표 및 멱등 풀 리퀘스트 비용표 코멘트(v2·v0.10 모두 지원), 상한 초과 시 차단 | 선택: `INFRACOST_CLI_AUTHENTICATION_TOKEN` 또는 `INFRACOST_API_KEY` |
-| [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) | `main` 푸시, 수동 실행 | ① `ci.yml` 재호출 전체 통과 필수 + `detect-deploy-changes`(문서·워크플로만 변경 시 배포 생략)<br>② `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 불변 이미지 빌드(`:GITHUB_SHA`) → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ `Cloud Run` 후보 리비전 무트래픽 배포(`--no-traffic --tag=candidate`) → 후보 전용 주소로 `deploy/onprem/acceptance_check.py` 라이브 검수 → 통과 시에만 `--to-latest --remove-tags=candidate` 전환(실패 시 트래픽 미전환·직전 정상 리비전 유지) | `release-sbom-cyclonedx` 아티팩트, `SLSA` 증명, `Cloud Run` 무중단 트래픽 전환 | 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` (선택: `GCP_REGION`, `GCP_AR_REPO`, `GCP_CLOUD_RUN_SERVICE`) |
+| [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) | **사람 수동 실행 전용(`workflow_dispatch`, `deploy_env: dev \| prod`, `main` 전용)** | ① `ci.yml` 재호출 전체 통과 필수<br>② `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 불변 이미지 빌드(`:GITHUB_SHA`) → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ `dev`: `--no-traffic --tag=dev`(`MEDIA_ORCH_ENVIRONMENT=development`) 배포 및 검수(외부 운영 트래픽 0%) / `prod`: `--no-traffic --tag=candidate`(`MEDIA_ORCH_ENVIRONMENT=production`) 사전 검수 통과 시에만 `--to-latest --remove-tags=candidate` 전환 | `release-sbom-cyclonedx` 아티팩트, `SLSA` 증명, `dev` 프리뷰 태그 주소 또는 `prod` 무중단 전환 | 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` (선택: `GCP_REGION`, `GCP_AR_REPO`, `GCP_CLOUD_RUN_SERVICE`) |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 매주 월요일 09:00 한국 표준시(`0 0 * * 1`), 수동 실행 | `SHA-256` 검증된 `gitleaks`·`trivy`·`kubeconform`·`actionlint` 설치 후 `scripts/generate_verification_reports.py` 실행 및 `--check` 무결성 검증 | `docs/reports/` 갱신 시 `chore/weekly-verification-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 매주 월요일 09:15 한국 표준시(`15 0 * * 1`), 수동 실행 | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)로 라이브 엔드포인트·`TLS` 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동을 원시 JSON으로 수집하고 `--check` 무결성 검증 | `docs/ops-reports/OPS_REPORT.md` 및 원시 JSON 갱신 시 `chore/weekly-ops-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` (선택: Google Cloud 워크로드 신원 연합 변수) |
 | [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 매주 월요일 09:30 한국 표준시(`30 0 * * 1`), 수동 실행 | 2단계 권한 분리 잡: ① `review` 잡(`contents: read`, 버전 고정 `@github/copilot@1.0.125`)으로 증분 변경분 읽기 전용 코드 리뷰·검증·아티팩트 업로드 → ② `open-pr` 잡(`contents: write`, `pull-requests: write`, `COPILOT_GITHUB_TOKEN` 미접근)으로 아티팩트 재검증 후 풀 리퀘스트 생성 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰, `review` 잡에만 주입) |

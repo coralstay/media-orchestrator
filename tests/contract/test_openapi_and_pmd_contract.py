@@ -38,6 +38,8 @@ def test_openapi_contract_matches_committed_spec() -> None:
     assert isinstance(paths, dict)
     for required_path in (
         "/v1",
+        "/v1/capabilities",
+        "/v1/preview/diagnostics",
         "/v1/documents/jobs",
         "/v1/documents/jobs/{job_id}",
         "/v1/documents/jobs/{job_id}/artifacts/{output_format}",

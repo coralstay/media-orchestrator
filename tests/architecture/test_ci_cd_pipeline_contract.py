@@ -124,16 +124,22 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
 
     deploy_text = (WORKFLOWS_DIR / "deploy.yml").read_text(encoding="utf-8")
     deploy_wf = _load_yaml(WORKFLOWS_DIR / "deploy.yml")
+    deploy_on = deploy_wf.get("on") or deploy_wf.get(True) or {}
+    assert "push" not in deploy_on, "deploy.yml은 무인 자동 배포를 금지하고 사람 수동 실행(workflow_dispatch) 전용이어야 합니다."
+    assert "workflow_dispatch" in deploy_on, "deploy.yml은 workflow_dispatch 입력을 선언해야 합니다."
     assert deploy_wf["jobs"]["ci"]["uses"] == "./.github/workflows/ci.yml"
     deploy_needs = deploy_wf["jobs"]["deploy-gcp"]["needs"]
     assert "ci" in (deploy_needs if isinstance(deploy_needs, list) else [deploy_needs])
-    assert "detect-deploy-changes" in deploy_wf["jobs"]
     for required in (
+        "deploy_env:",
+        "refs/heads/main",
         'exit-code: "1"',
         "format: cyclonedx",
         "actions/attest-build-provenance@v4",
         "--no-traffic",
-        "--tag=candidate",
+        'TARGET_TAG="dev"',
+        'TARGET_TAG="candidate"',
+        "MEDIA_ORCH_ENVIRONMENT=",
         "--remove-tags=candidate",
         "--to-latest",
         "--to-revisions=",
@@ -155,6 +161,10 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         assert required in sec_text, f"security.yml 필수 보안 게이트 누락: {required}"
 
     ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
+    ci_wf = _load_yaml(WORKFLOWS_DIR / "ci.yml")
+    ci_on = ci_wf.get("on") or ci_wf.get(True) or {}
+    ci_push_ignored = ((ci_on.get("push") or {}).get("branches-ignore") or [])
+    assert "main" not in ci_push_ignored, "수동 배포 전환 후에도 main 푸시 시 ci.yml 검증은 계속 실행되어야 합니다."
     for required in ("chore/weekly-*", "_staging/**"):
         assert required in ci_text, f"ci.yml push 중복 방지 브랜치 제외 누락: {required}"
 

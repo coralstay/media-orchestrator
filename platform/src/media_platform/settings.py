@@ -89,6 +89,9 @@ class PlatformSettings(BaseSettings):  # ---- 1
     client_api_keys: str = ""
     admin_api_keys: str = ""
     internal_service_token: str = ""
+    # 환경별 임시 출시 플래그 및 주체/역할별 영구 기능 권한(Entitlement) 오버라이드
+    feature_overrides: str = ""
+    principal_entitlements: str = ""
     metrics_require_auth: bool = True
     allow_unsafe_pdf_override: bool = False
     rate_limit_requests_per_minute: int = Field(default=0, ge=0, le=10000)

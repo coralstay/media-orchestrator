@@ -85,6 +85,21 @@ export interface ReadinessStatus {
   storage: boolean;
 }
 
+export type FeatureKey =
+  | "document_studio"
+  | "job_history"
+  | "admin_redrive"
+  | "experimental_vlm_preview"
+  | "dev_diagnostics_panel";
+
+export interface CapabilitiesSnapshot {
+  environment: string;
+  principal: string;
+  role: string;
+  features: Record<string, boolean>;
+  release_flags: string[];
+}
+
 export interface ProblemDetail {
   type?: string;
   title?: string;

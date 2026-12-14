@@ -34,7 +34,9 @@ from gateway_fastapi.http_standards import (
     SlidingWindowRateLimiter,
     build_problem_response,
     enforce_api_auth,
+    enforce_feature,
     format_link_header,
+    resolve_optional_principal,
     resolve_rate_limit_identity,
 )
 from gateway_fastapi.routes.documents import GatewayContainer
@@ -45,6 +47,7 @@ from gateway_fastapi.task_dispatcher import (
     TaskDispatcherPort,
 )
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
+from media_platform.features import is_production_environment, resolve_capabilities
 from media_platform.observability import (
     configure_logging,
     get_logger,
@@ -129,6 +132,7 @@ def _apply_common_headers(
     trace_id: str,
     http3_alt_svc: str,
     is_https: bool,
+    environment: str = "production",
 ) -> None:
     response.headers["X-Trace-Id"] = trace_id
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -137,6 +141,8 @@ def _apply_common_headers(
     # RFC 9111: 라우트가 지정한 리소스 캐시 정책(예: 불변 산출물 max-age=31536000)을 덮어쓰지 않는다.
     response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("Vary", "Accept, Authorization, X-API-Key")
+    if not is_production_environment(environment):
+        response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     if is_https:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     if http3_alt_svc:
@@ -214,6 +220,7 @@ def _register_http_middleware(app: FastAPI, container: GatewayContainer) -> None
                 trace_id=trace_id,
                 http3_alt_svc=container.settings.http3_alt_svc,
                 is_https=_is_https_request(request),
+                environment=container.settings.environment,
             )
             return too_large
         if request.method in {"POST", "PUT", "PATCH"}:
@@ -249,6 +256,7 @@ def _register_http_middleware(app: FastAPI, container: GatewayContainer) -> None
                     trace_id=trace_id,
                     http3_alt_svc=container.settings.http3_alt_svc,
                     is_https=_is_https_request(request),
+                    environment=container.settings.environment,
                 )
                 return blocked
 
@@ -260,6 +268,7 @@ def _register_http_middleware(app: FastAPI, container: GatewayContainer) -> None
             trace_id=trace_id,
             http3_alt_svc=container.settings.http3_alt_svc,
             is_https=_is_https_request(request),
+            environment=container.settings.environment,
         )
         return response
 
@@ -281,10 +290,30 @@ def _register_system_routes(app: FastAPI, container: GatewayContainer) -> None:
             "version": "v1",
             "protocols": ["HTTP/1.1", "HTTP/2", "HTTP/3", "gRPC/HTTP2"],
             "links": {
+                "capabilities": {"href": "/v1/capabilities", "method": "GET"},
                 "document_jobs": {"href": "/v1/documents/jobs", "method": "GET"},
                 "submit_document_job": {"href": "/v1/documents/jobs", "method": "POST"},
                 "openapi": {"href": "/openapi.json", "method": "GET"},
             },
+        }
+
+    @app.get("/v1/capabilities", tags=["discovery"], summary="현재 실행 환경 및 접속 주체별 활성 기능 권한(Capabilities) 조회")
+    def get_capabilities(request: Request) -> dict[str, object]:
+        principal, role = resolve_optional_principal(request, container.settings)
+        snapshot = resolve_capabilities(container.settings, principal=principal, role=role)
+        return snapshot.to_dict()
+
+    @app.get("/v1/preview/diagnostics", tags=["preview"], summary="개발·프리뷰 또는 권한 부여 주체 전용 런타임 진단 정보")
+    def preview_diagnostics(request: Request) -> dict[str, object]:
+        principal = enforce_feature(request, container.settings, "dev_diagnostics_panel")
+        role = "developer" if principal == "anonymous-dev" else principal.split(":", 1)[0]
+        snapshot = resolve_capabilities(container.settings, principal=principal, role=role)
+        return {
+            "environment": container.settings.environment,
+            "principal": principal,
+            "dispatch_mode": container.settings.dispatch_mode.value,
+            "storage_backend": container.settings.storage_backend.value,
+            "enabled_features": sorted(k for k, v in snapshot.features.items() if v),
         }
 
     @app.get("/healthz", tags=["ops"], summary="프로세스 생존 확인(Liveness)")

@@ -1,69 +1,40 @@
 # ---
 # title: deploy
-# description: main 푸시 시 CI 게이트 통과 후 GCP Workload Identity(OIDC)로 Artifact Registry·Cloud Run에 배포하는 워크플로
+# description: 사람 수동 실행(workflow_dispatch) 시 CI 게이트 통과 후 GCP Workload Identity(OIDC)로 Artifact Registry·Cloud Run(dev 무료 프리뷰 또는 prod 무중단 승격)에 배포하는 워크플로
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-15'
 # ---
 name: deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_env:
+        description: "배포 대상 환경 (dev: 외부 트래픽 0% 개발 프리뷰 태그 주소, prod: 후보 검수 후 외부 운영 100% 전환)"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-gcp-prod
+  group: deploy-gcp-${{ inputs.deploy_env || 'dev' }}
   cancel-in-progress: false
 
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  detect-deploy-changes:
-    name: Detect Runtime & Deploy Changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      deploy_needed: ${{ steps.filter.outputs.deploy_needed }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 2
-
-      - name: Determine whether Cloud Run redeploy is required
-        id: filter
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
-            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if git diff --name-only "${BEFORE_SHA}..${HEAD_SHA}" -- \
-            Dockerfile pyproject.toml uv.lock \
-            contracts document-core platform gateway-fastapi worker-document frontend \
-            deploy/onprem deploy/gcp .github/workflows/deploy.yml | grep -q .; then
-            echo "deploy_needed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy_needed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::런타임·앱·컨테이너 변경이 없으므로 Cloud Run 프로덕션 재배포를 건너뜁니다(CI는 전체 실행됨)."
-          fi
-
   deploy-gcp:
-    needs: [ci, detect-deploy-changes]
-    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != '' && (github.event_name == 'workflow_dispatch' || needs.detect-deploy-changes.outputs.deploy_needed == 'true')
+    needs: ci
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -71,6 +42,7 @@ jobs:
       id-token: write
       attestations: write
     env:
+      DEPLOY_ENV: ${{ inputs.deploy_env || 'dev' }}
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
       AR_REPO: ${{ vars.GCP_AR_REPO || 'media-orchestrator' }}
@@ -129,16 +101,30 @@ jobs:
           subject-digest: ${{ env.IMAGE_DIGEST }}
           push-to-registry: false
 
-      - name: Deploy Cloud Run Gateway Candidate with Pre-Traffic Verification & Rollback
+      - name: Deploy Cloud Run Gateway (dev Preview Tag or prod Pre-Traffic Candidate Verification)
         run: |
+          case "${DEPLOY_ENV}" in
+            dev)
+              TARGET_TAG="dev"
+              RUNTIME_ENV="development"
+              ;;
+            prod)
+              TARGET_TAG="candidate"
+              RUNTIME_ENV="production"
+              ;;
+            *)
+              echo "::error::허용되지 않은 deploy_env 값입니다: ${DEPLOY_ENV}"
+              exit 1
+              ;;
+          esac
           SERVICE_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json 2>/dev/null || echo '{}')"
           PREV_REV="$(printf '%s' "${SERVICE_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); items=[t for t in d.get("status",{}).get("traffic",[]) if (t.get("percent") or 0) > 0 and t.get("revisionName")]; print(items[0]["revisionName"] if items else d.get("status",{}).get("latestReadyRevisionName",""))')"
-          HAS_STALE_CANDIDATE="$(printf '%s' "${SERVICE_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("yes" if any(t.get("tag")=="candidate" for t in d.get("status",{}).get("traffic",[])) else "")')"
-          if [ "${HAS_STALE_CANDIDATE}" = "yes" ]; then
+          HAS_EXISTING_TAG="$(printf '%s' "${SERVICE_JSON}" | TARGET_TAG="${TARGET_TAG}" python3 -c 'import json,os,sys; tag=os.environ["TARGET_TAG"]; d=json.load(sys.stdin); print("yes" if any(t.get("tag")==tag for t in d.get("status",{}).get("traffic",[])) else "")')"
+          if [ "${HAS_EXISTING_TAG}" = "yes" ]; then
             gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
               --project="${GCP_PROJECT_ID}" \
               --region="${GCP_REGION}" \
-              --remove-tags=candidate \
+              --remove-tags="${TARGET_TAG}" \
               --quiet
           fi
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
@@ -147,11 +133,12 @@ jobs:
             --region="${GCP_REGION}" \
             --platform=managed \
             --no-traffic \
-            --tag=candidate \
+            --tag="${TARGET_TAG}" \
+            --update-env-vars="MEDIA_ORCH_ENVIRONMENT=${RUNTIME_ENV}" \
             --quiet
-          CANDIDATE_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")=="candidate" and t.get("url")]; print(urls[0] if urls else "")')"
-          if [ -z "${CANDIDATE_URL}" ]; then
-            echo "::error::후보 리비전(candidate 태그) URL을 조회하지 못해 프로덕션 트래픽 전환을 중단합니다."
+          TAGGED_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json | TARGET_TAG="${TARGET_TAG}" python3 -c 'import json,os,sys; tag=os.environ["TARGET_TAG"]; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")==tag and t.get("url")]; print(urls[0] if urls else "")')"
+          if [ -z "${TAGGED_URL}" ]; then
+            echo "::error::리비전(${TARGET_TAG} 태그) URL을 조회하지 못해 배포를 중단합니다."
             exit 1
           fi
           CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
@@ -159,27 +146,39 @@ jobs:
           echo "::add-mask::${CLIENT_KEY}"
           echo "::add-mask::${ADMIN_KEY}"
           if ! MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
-            python3 deploy/onprem/acceptance_check.py --url "${CANDIDATE_URL}"; then
-            echo "::error::후보 리비전 자동 검수 실패 — 프로덕션 트래픽을 전환하지 않고 직전 정상 리비전(${PREV_REV})을 유지합니다."
+            python3 deploy/onprem/acceptance_check.py --url "${TAGGED_URL}"; then
+            echo "::error::리비전 자동 검수 실패 — 외부 운영 트래픽을 전환하지 않고 직전 정상 리비전(${PREV_REV})을 유지합니다."
             if [ -n "${PREV_REV}" ]; then
               gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
                 --project="${GCP_PROJECT_ID}" \
                 --region="${GCP_REGION}" \
                 --to-revisions="${PREV_REV}=100" \
-                --remove-tags=candidate \
+                --remove-tags="${TARGET_TAG}" \
                 --quiet
             else
               gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
                 --project="${GCP_PROJECT_ID}" \
                 --region="${GCP_REGION}" \
-                --remove-tags=candidate \
+                --remove-tags="${TARGET_TAG}" \
                 --quiet || true
             fi
             exit 1
           fi
-          gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
-            --project="${GCP_PROJECT_ID}" \
-            --region="${GCP_REGION}" \
-            --to-latest \
-            --remove-tags=candidate \
-            --quiet
+          if [ "${DEPLOY_ENV}" = "prod" ]; then
+            gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+              --project="${GCP_PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --to-latest \
+              --remove-tags=candidate \
+              --quiet
+            {
+              echo "### Cloud Run 운영(prod) 배포 완료"
+              echo "- 트래픽 100% 승격 완료 (환경: \`production\`, 이미지: \`${DEPLOY_IMAGE}\`)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### Cloud Run 개발 프리뷰(dev) 배포 완료 (외부 운영 트래픽 0%)"
+              echo "- 개발자 확인용 프리뷰 주소: ${TAGGED_URL}"
+              echo "- 외부 운영 트래픽은 직전 정상 리비전(\`${PREV_REV}\`)을 그대로 유지합니다."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

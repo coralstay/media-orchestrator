@@ -12,18 +12,20 @@
 // [확인] frontend/src/__tests__/App.test.tsx에서 전체 사용자 흐름을 검증한다.
 // [한계] API 키는 브라우저 탭 sessionStorage에만 보관해 탭을 닫으면 자동 삭제된다.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_PUBLIC_FEATURES, FeatureGate, isPreviewEnvironment } from "./components/FeatureGate";
 import { JobHistoryList } from "./components/JobHistoryList";
 import { JobResultPanel } from "./components/JobResultPanel";
 import { PdfUploadCard } from "./components/PdfUploadCard";
 import { useDocumentJobPolling } from "./hooks/useDocumentJobPolling";
 import {
   fetchArtifactText,
+  fetchCapabilities,
   fetchReadiness,
   listRecentJobs,
   submitPdfJob,
 } from "./lib/documentApiClient";
 import { TERMINAL_STATES } from "./types/documentApi";
-import type { DocumentJob, ExtractorBackend, ReadinessStatus } from "./types/documentApi";
+import type { CapabilitiesSnapshot, DocumentJob, ExtractorBackend, ReadinessStatus } from "./types/documentApi";
 
 const SESSION_API_KEY_STORAGE = "media_orch_api_key";
 
@@ -38,6 +40,7 @@ function loadSessionApiKey(): string {
 export function App() {
   const [apiKey, setApiKey] = useState(loadSessionApiKey);
   const [readiness, setReadiness] = useState<ReadinessStatus | null>(null);
+  const [capabilities, setCapabilities] = useState<CapabilitiesSnapshot | null>(null);
   const [activeJob, setActiveJob] = useState<DocumentJob | null>(null);
   const [pmdText, setPmdText] = useState<string | null>(null);
   const [recentJobs, setRecentJobs] = useState<DocumentJob[]>([]);
@@ -70,6 +73,16 @@ export function App() {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchCapabilities(apiKey, controller.signal).then((snapshot) => {
+      if (!controller.signal.aborted) {
+        setCapabilities(snapshot);
+      }
+    });
+    return () => controller.abort();
+  }, [apiKey]);
 
   const refreshHistory = useCallback(
     async (reportError = false) => {
@@ -165,6 +178,9 @@ export function App() {
         ? "시스템 정상 (DB · Storage)"
         : "시스템 점검 필요 (DB · Storage 오류)";
 
+  const activeFeatures: Readonly<Record<string, boolean>> = capabilities?.features ?? DEFAULT_PUBLIC_FEATURES;
+  const showPreviewBanner = isPreviewEnvironment(capabilities?.environment);
+
   return (
     <div className="page-shell">
       <header className="top-bar">
@@ -173,12 +189,24 @@ export function App() {
           <p className="muted">PDF 문서 → 포터블 마크다운(`pmd.v1`) 변환 스튜디오</p>
         </div>
         <div className="top-bar-actions">
+          {showPreviewBanner && (
+            <span className="badge badge-queued" data-testid="dev-preview-badge">
+              DEV PREVIEW ({capabilities?.environment})
+            </span>
+          )}
           <span className={`badge ${readinessClass}`}>{readinessLabel}</span>
           <a href="/docs" className="btn-secondary">
             Swagger API 문서
           </a>
         </div>
       </header>
+
+      <FeatureGate features={activeFeatures} feature="dev_diagnostics_panel">
+        <section className="alert" data-testid="dev-diagnostics-panel" aria-label="개발자 프리뷰 진단">
+          <strong>개발·권한 전용 미리보기 활성</strong> — 주체: <code>{capabilities?.principal ?? "developer"}</code> (
+          <code>{capabilities?.role ?? "developer"}</code>), 환경: <code>{capabilities?.environment ?? "development"}</code>
+        </section>
+      </FeatureGate>
 
       {globalError && (
         <div className="alert alert-error" role="alert">
@@ -201,12 +229,14 @@ export function App() {
         />
       </main>
 
-      <JobHistoryList
-        jobs={recentJobs}
-        activeJobId={activeJob?.job_id ?? null}
-        onSelect={handleSelectHistoryJob}
-        onRefresh={() => void refreshHistory(true)}
-      />
+      <FeatureGate features={activeFeatures} feature="job_history">
+        <JobHistoryList
+          jobs={recentJobs}
+          activeJobId={activeJob?.job_id ?? null}
+          onSelect={handleSelectHistoryJob}
+          onRefresh={() => void refreshHistory(true)}
+        />
+      </FeatureGate>
     </div>
   );
 }

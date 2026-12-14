@@ -24,6 +24,7 @@ updated_date: '2026-12-14'
 - 비밀 키·토큰·인증 정보 노출, `subprocess` 셸 주입, 경로 순회(`TarSlip` 포함 `repro_bundle` 처리), 안전하지 않은 역직렬화를 최우선(`High` 이상)으로 지적합니다.
 - `PostgreSQL` / `Alembic` 마이그레이션의 파괴적 스키마 변경, 잠금 위험, 트랜잭션 경계 누락을 확인합니다.
 - `deploy/gcp/` Terraform 구성의 월간 비용 상한(`$10 USD`) 및 `Cloud Run` 인스턴스 제한 회귀를 확인합니다.
+- 신규·실험 기능이 프론트엔드 `FeatureGate` 숨김에만 의존하지 않고 백엔드 `enforce_feature()`로 서버 측 차단을 강제하는지, 그리고 정식 공개 완료된 임시 출시 플래그(`FeatureCategory.RELEASE`)가 방치되지 않았는지 점검합니다.
 
 ## 3. 리뷰 출력 원칙
 

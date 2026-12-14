@@ -632,6 +632,29 @@
         ]
       }
     },
+    "/v1/capabilities": {
+      "get": {
+        "operationId": "get_capabilities_v1_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Capabilities V1 Capabilities Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "현재 실행 환경 및 접속 주체별 활성 기능 권한(Capabilities) 조회",
+        "tags": [
+          "discovery"
+        ]
+      }
+    },
     "/v1/documents/admin/audit-logs": {
       "get": {
         "description": "최신순으로 기록된 관리자 감사 로그(재투입·좀비 회수·보존기간 정리)를 반환한다.",
@@ -1083,6 +1106,29 @@
         "summary": "외부·클라우드 로드밸런서 공용 생존 확인(Liveness)",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/v1/preview/diagnostics": {
+      "get": {
+        "operationId": "preview_diagnostics_v1_preview_diagnostics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preview Diagnostics V1 Preview Diagnostics Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "개발·프리뷰 또는 권한 부여 주체 전용 런타임 진단 정보",
+        "tags": [
+          "preview"
         ]
       }
     }

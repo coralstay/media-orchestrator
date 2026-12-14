@@ -32,6 +32,7 @@ from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
+from media_platform.features import is_feature_enabled
 from media_platform.settings import AuthMode, PlatformSettings
 
 __all__ = [
@@ -43,9 +44,11 @@ __all__ = [
     "SlidingWindowRateLimiter",
     "build_problem_response",
     "enforce_api_auth",
+    "enforce_feature",
     "format_http_date",
     "format_link_header",
     "matches_if_none_match",
+    "resolve_optional_principal",
     "resolve_rate_limit_identity",
 ]
 
@@ -248,6 +251,57 @@ def enforce_api_auth(  # ---- 4
         required_role=required_role,
         trace_id=trace_id,
     )
+
+
+def resolve_optional_principal(request: Request, settings: PlatformSettings) -> tuple[str, str]:
+    """인증 선택 엔드포인트(/v1/capabilities)에서 접속 주체와 역할을 안전하게 판별한다."""
+    client_keys = settings.parsed_client_keys()
+    admin_keys = settings.parsed_admin_keys()
+    presented = _extract_presented_credential(request)
+    if not presented:
+        if settings.auth_mode == AuthMode.OPTIONAL and not (client_keys or admin_keys):
+            return "anonymous-dev", "developer"
+        return "anonymous", "anonymous"
+
+    is_admin = _constant_time_in(presented, admin_keys)
+    is_client = is_admin or _constant_time_in(presented, client_keys)
+    key_fingerprint = hashlib.sha256(presented.encode("utf-8")).hexdigest()[:8]
+    if is_admin:
+        return f"admin:{key_fingerprint}", "admin"
+    if is_client:
+        return f"client:{key_fingerprint}", "client"
+
+    trace_id = getattr(request.state, "trace_id", "")
+    raise ProblemDetailError(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        title="Invalid Credentials",
+        error_code="AUTH_INVALID_CREDENTIALS",
+        detail="유효하지 않은 API 자격 증명입니다.",
+        trace_id=trace_id,
+        headers={"WWW-Authenticate": 'Bearer realm="media-orchestrator", error="invalid_token"'},
+    )
+
+
+def enforce_feature(
+    request: Request,
+    settings: PlatformSettings,
+    feature_key: str,
+    *,
+    required_role: str = "client",
+) -> str:
+    """서버 측 엔드포인트 경계에서 인증과 피처 플래그·주체 기능 권한을 동시에 강제한다."""
+    principal = enforce_api_auth(request, settings, required_role=required_role)
+    role = "developer" if principal == "anonymous-dev" else principal.split(":", 1)[0]
+    if not is_feature_enabled(settings, feature_key, principal=principal, role=role):
+        trace_id = getattr(request.state, "trace_id", "")
+        raise ProblemDetailError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            title="Feature Not Enabled",
+            error_code="FEATURE_NOT_ENABLED",
+            detail=f"현재 환경 또는 계정에 기능 '{feature_key}' 권한이 활성화되어 있지 않습니다.",
+            trace_id=trace_id,
+        )
+    return principal
 
 
 def resolve_rate_limit_identity(request: Request, settings: PlatformSettings | None = None) -> str:
