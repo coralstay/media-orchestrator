@@ -18,6 +18,8 @@
     "deploy/gcp/.terraform.lock.hcl",
     "docs/reports/raw/**",
     "docs/reports/summary.json",
+    "docs/ops-reports/raw/**",
+    "docs/ops-reports/summary.json",
     "frontend/dist/**",
     "frontend/index.html",
     "frontend/package.json",

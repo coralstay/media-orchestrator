@@ -1,0 +1,78 @@
+{
+  "checks": [
+    {
+      "id": "live_probe",
+      "metrics": {
+        "endpoints_passed": 4,
+        "endpoints_total": 4,
+        "hsts_present": true,
+        "max_latency_ms": 176.6,
+        "tls_days_remaining": 70,
+        "tls_version": "TLSv1.3"
+      },
+      "raw_file": "docs/ops-reports/raw/live-probe.json",
+      "sha256": "2c35df1ca8b19f60207dda03ad93f5e4355f8e1f6e61cc6983ac7644b199dc04",
+      "source": "live",
+      "status": "PASS",
+      "title": "라이브 가용성 · TLS 만료 · 보안 헤더"
+    },
+    {
+      "id": "live_pricing",
+      "metrics": {
+        "budget_usd": 10.0,
+        "marginal_cost_per_10k_documents_usd": 2.265,
+        "max_documents_within_budget": 43267,
+        "monthly_documents": 5000,
+        "monthly_total_usd": 1.2975,
+        "region": "asia-northeast3",
+        "sku_count": 9
+      },
+      "raw_file": "docs/ops-reports/raw/live-pricing.json",
+      "sha256": "2314c28117f827f794fb07010deea79fa007c83ee5e0715c56759835aae09092",
+      "source": "live",
+      "status": "PASS",
+      "title": "서울 리전 실시간 단가 · 문서당 단위 원가"
+    },
+    {
+      "id": "supply_chain",
+      "metrics": {
+        "dependabot_ecosystems": 5,
+        "frontend_locked_packages": 192,
+        "npm_audit_executed": true,
+        "npm_critical": 0,
+        "npm_high": 0,
+        "python_locked_packages": 96
+      },
+      "raw_file": "docs/ops-reports/raw/supply-chain.json",
+      "sha256": "20cd9958a4a45b90496ec1ad938c9415f3e40d3e7eda0ca79a67715a2bee0e8c",
+      "source": "live",
+      "status": "PASS",
+      "title": "의존성 잠금 · 공급망 취약점 · Dependabot"
+    },
+    {
+      "id": "ops_activity",
+      "metrics": {
+        "commits_last_30d": 25,
+        "commits_last_7d": 25,
+        "open_weekly_prs_count": 0,
+        "recent_runs_success_rate": null,
+        "remote_collected": false,
+        "weekly_review_files_count": 0
+      },
+      "raw_file": "docs/ops-reports/raw/ops-activity.json",
+      "sha256": "2f55e64af74d759e5333a7c9fe3560ec1b576066ec0752cb6d7dbfea84f8e2a3",
+      "source": "live",
+      "status": "PASS",
+      "title": "주간 커밋 · 리뷰 · 자동화 풀 리퀘스트 현황"
+    }
+  ],
+  "generated_at_utc": "2026-12-14T02:39:03Z",
+  "git_commit_sha": "2f2777833422aeb3d4591bf69a8c4025c6552e86",
+  "license": "AGPL-3.0-only",
+  "overall_status": "PASS",
+  "passed_checks": 4,
+  "repository": "coralstay/media-orchestrator",
+  "schema_version": 1,
+  "service_url": "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app",
+  "total_checks": 4
+}

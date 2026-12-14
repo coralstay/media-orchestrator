@@ -1,0 +1,141 @@
+{
+  "fetched_at_utc": "2026-12-14T02:39:07.451762+00:00",
+  "infracost_resources": [],
+  "quotes": {
+    "artifact_registry_gib_month": {
+      "currency": "USD",
+      "description": "Artifact Registry Storage",
+      "free_tier_limit": 0.5,
+      "key": "artifact_registry_gib_month",
+      "label": "Artifact Registry 이미지 저장",
+      "region": "global",
+      "service": "artifact_registry",
+      "sku_id": "8502-299A-ABAF",
+      "unit_price_usd": 0.1,
+      "usage_unit": "gibibyte month"
+    },
+    "cloud_run_cpu_sec": {
+      "currency": "USD",
+      "description": "Services CPU Tier 2  (Request-based billing)",
+      "free_tier_limit": 0.0,
+      "key": "cloud_run_cpu_sec",
+      "label": "Cloud Run CPU (요청 기반)",
+      "region": "asia-northeast3",
+      "service": "cloud_run",
+      "sku_id": "085C-A237-027A",
+      "unit_price_usd": 3.36e-05,
+      "usage_unit": "second"
+    },
+    "cloud_run_mem_gib_sec": {
+      "currency": "USD",
+      "description": "Services Memory Tier 2 (Request-based billing)",
+      "free_tier_limit": 0.0,
+      "key": "cloud_run_mem_gib_sec",
+      "label": "Cloud Run 메모리 (요청 기반)",
+      "region": "asia-northeast3",
+      "service": "cloud_run",
+      "sku_id": "600C-3782-6708",
+      "unit_price_usd": 3.5e-06,
+      "usage_unit": "gibibyte second"
+    },
+    "cloud_run_requests": {
+      "currency": "USD",
+      "description": "Requests",
+      "free_tier_limit": 2000000.0,
+      "key": "cloud_run_requests",
+      "label": "Cloud Run 요청 수",
+      "region": "global",
+      "service": "cloud_run",
+      "sku_id": "2DA5-55D3-E679",
+      "unit_price_usd": 4e-07,
+      "usage_unit": "count"
+    },
+    "gcs_class_a_ops": {
+      "currency": "USD",
+      "description": "Regional Standard Class A Operations",
+      "free_tier_limit": 5000.0,
+      "key": "gcs_class_a_ops",
+      "label": "Cloud Storage Class A (쓰기/목록)",
+      "region": "global",
+      "service": "cloud_storage",
+      "sku_id": "4DBF-185F-A415",
+      "unit_price_usd": 5e-06,
+      "usage_unit": "count"
+    },
+    "gcs_class_b_ops": {
+      "currency": "USD",
+      "description": "Regional Standard Class B Operations",
+      "free_tier_limit": 50000.0,
+      "key": "gcs_class_b_ops",
+      "label": "Cloud Storage Class B (읽기)",
+      "region": "global",
+      "service": "cloud_storage",
+      "sku_id": "7870-010B-2763",
+      "unit_price_usd": 4e-07,
+      "usage_unit": "count"
+    },
+    "gcs_standard_gib_month": {
+      "currency": "USD",
+      "description": "Standard Storage Seoul",
+      "free_tier_limit": 0.0,
+      "key": "gcs_standard_gib_month",
+      "label": "Cloud Storage Standard 저장",
+      "region": "asia-northeast3",
+      "service": "cloud_storage",
+      "sku_id": "59CF-0E01-97FE",
+      "unit_price_usd": 0.023,
+      "usage_unit": "gibibyte month"
+    },
+    "secret_access_ops": {
+      "currency": "USD",
+      "description": "Secret access operations",
+      "free_tier_limit": 10000.0,
+      "key": "secret_access_ops",
+      "label": "Secret Manager 조회 연산",
+      "region": "asia-northeast3",
+      "service": "secret_manager",
+      "sku_id": "EBA7-264F-2D2C",
+      "unit_price_usd": 3e-06,
+      "usage_unit": "count"
+    },
+    "secret_version_month": {
+      "currency": "USD",
+      "description": "Secret version replica storage",
+      "free_tier_limit": 6.0,
+      "key": "secret_version_month",
+      "label": "Secret Manager 활성 버전",
+      "region": "asia-northeast3",
+      "service": "secret_manager",
+      "sku_id": "7756-ADEF-84F4",
+      "unit_price_usd": 0.06,
+      "usage_unit": "month"
+    }
+  },
+  "region": "asia-northeast3",
+  "simulation_input": {
+    "active_secret_versions": 2,
+    "artifact_images_gib": 2.5,
+    "avg_duration_seconds": 1.2,
+    "avg_pdf_mb": 2.0,
+    "memory_gib": 1.0,
+    "monthly_budget_usd": 10.0,
+    "monthly_documents": 5000,
+    "vcpu": 1.0
+  },
+  "unit_economics": {
+    "breakdown_usd": {
+      "artifact_registry": 0.2,
+      "cloud_run_cpu": 0.2016,
+      "cloud_run_memory": 0.021,
+      "cloud_run_requests": 0.0,
+      "cloud_storage_data": 0.7749,
+      "cloud_storage_ops": 0.1,
+      "secret_manager": 0.0
+    },
+    "effective_cost_per_document_usd": 0.00026,
+    "marginal_cost_per_10k_documents_usd": 2.265,
+    "marginal_cost_per_document_usd": 0.000227,
+    "max_documents_within_budget": 43267,
+    "monthly_total_usd": 1.2975
+  }
+}

@@ -1,0 +1,105 @@
+# ---
+# title: weekly-ops-report
+# description: 매주 월요일 오전 09:15 KST(00:15 UTC)에 라이브 가용성·TLS 만료·실시간 단가·의존성 공급망·주간 활동 운영 리포트를 기계 생성하고 변경 시 풀 리퀘스트를 여는 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+name: weekly-ops-report
+
+on:
+  schedule:
+    # 매주 월요일 00:15 UTC = 09:15 Asia/Seoul (weekly-report 09:00 / weekly-copilot-review 09:30 사이)
+    - cron: "15 0 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "운영 리포트 생성·SHA-256 검증·아티팩트 업로드만 실행하고 풀 리퀘스트는 생략"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-ops-report-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate-weekly-ops-report:
+    name: Weekly Service Operations Report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Authenticate to Google Cloud for live Billing Catalog pricing (optional OIDC)
+        id: gcp-auth
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - name: Generate weekly service operations report & verify SHA-256
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GCP_ACCESS_TOKEN: ${{ steps.gcp-auth.outputs.access_token || '' }}
+        run: |
+          python3 scripts/generate_ops_report.py \
+            --preserve-missing \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+          python3 scripts/generate_ops_report.py --check
+
+      - name: Upload weekly service operations report artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: weekly-ops-reports
+          path: docs/ops-reports/
+
+      - name: Open or update weekly service operations report Pull Request
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet docs/ops-reports/ && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/)" ]; then
+            echo "No ops report changes detected."
+            exit 0
+          fi
+          BRANCH="chore/weekly-ops-report"
+          DATE_TAG="$(date -u +%Y-%m-%d)"
+          PR_TITLE="chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})"
+          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\` 및 원시 JSON \`SHA-256\`)입니다."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add docs/ops-reports/
+          git commit -m "chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})"
+          git push --force origin "$BRANCH"
+          EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$EXISTING" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          else
+            gh pr edit "$EXISTING" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          fi

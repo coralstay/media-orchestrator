@@ -172,7 +172,9 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 | [온프레미스 · 폐쇄망 · GPU · GCP 배포 가이드](docs/operations/DEPLOYMENT_AND_ONPREM_GUIDE.md) | 현장 설치 패키지 제작·검수, `CUDA/MIG/MPS/vLLM` 자원 분할, `GCP Terraform` 배포 |
 | [실무 10대 장애 유형 및 방어 코드 매트릭스](docs/operations/PRODUCTION_FAILURE_DEFENSES.md) | 좀비 작업 회수·ShedLock 분산 잠금·CleanupBudget·vLLM 회로 차단기·PDF 폭탄·로그 비밀 마스킹·관리자 감사 로그 |
 | [운영 장애 대응 런북](docs/operations/INCIDENT_RUNBOOK.md) | 실패율 급등·DLQ 적체·지연·메모리 폭주·vLLM 과부하·보안 공격 급증 대응 절차 |
-| [지속적 통합·배포 및 주간 코드 리뷰 운영 가이드](docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md) | 7개 `GitHub Actions` 워크플로, `.gitlab-ci.yml`, `Dependabot`, 매주 월요일 기계 실측 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰([`docs/reviews/`](docs/reviews/README.md)) 동작·설정 안내 |
+| [지속적 통합·배포 및 주간 코드 리뷰 운영 가이드](docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md) | 8개 `GitHub Actions` 워크플로, `.gitlab-ci.yml`, `Dependabot`, 매주 월요일 기계 실측 리포트·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰([`docs/reviews/`](docs/reviews/README.md)) 동작·설정 안내 |
+| [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
+| [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
 | [OWASP 보안 감사 및 공급망 통제 리포트](docs/security/OWASP_SECURITY_AUDIT.md) | OWASP Top 10 · API Security Top 10 · 제로 트러스트 인증 · 악성 PDF 방어 · Trivy/SBOM/SLSA 감사 매트릭스 |
 | [기계 생성 실측 검증 리포트 (12종 도구 원시 출력)](docs/reports/VERIFICATION_REPORT.md) | `pytest`(JUnit XML)·`coverage.py`(JSON)·`mut-audit`(AST 변이)·`Ruff`·`gitleaks`·`Trivy`·`kubeconform`·`Terraform test`·`오프라인 $10 비용 가드레일`·`actionlint`·`source-header`·`Vitest` 원시 리포트 및 `SHA-256` 무결성 대조 |
 | [참고 도서·공식 문서 목록](references/MANIFEST.md) | 설계에 반영한 도서 44종, 공식 문서 35종, 오픈소스 34종 카탈로그 |

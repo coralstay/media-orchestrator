@@ -34,6 +34,7 @@ EXPECTED_WORKFLOWS = {
     "cost.yml",
     "sonar.yml",
     "weekly-report.yml",
+    "weekly-ops-report.yml",
     "weekly-copilot-review.yml",
 }
 
@@ -134,12 +135,29 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     assert "0 0 * * 1" in crons, "weekly-report.yml은 매주 월요일 09:00 KST(0 0 * * 1 UTC)에 실행되어야 합니다."
     for required in (
         "dry_run",
+        "fetch-depth: 0",
         "sha256sum -c -",
         "--preserve-missing",
         "--check",
         "weekly-verification-reports",
     ):
         assert required in weekly_text, f"weekly-report.yml 필수 단계 누락: {required}"
+
+    ops_text = (WORKFLOWS_DIR / "weekly-ops-report.yml").read_text(encoding="utf-8")
+    ops_wf = _load_yaml(WORKFLOWS_DIR / "weekly-ops-report.yml")
+    ops_on = ops_wf.get("on") or ops_wf.get(True) or {}
+    ops_crons = [item.get("cron") for item in (ops_on.get("schedule") or [])]
+    assert "15 0 * * 1" in ops_crons, "weekly-ops-report.yml은 매주 월요일 09:15 KST(15 0 * * 1 UTC)에 실행되어야 합니다."
+    assert ops_wf.get("permissions") == {"contents": "read"}, "weekly-ops-report.yml 최상위 권한은 contents: read여야 합니다."
+    for required in (
+        "dry_run",
+        "fetch-depth: 0",
+        "scripts/generate_ops_report.py",
+        "--preserve-missing",
+        "--check",
+        "weekly-ops-reports",
+    ):
+        assert required in ops_text, f"weekly-ops-report.yml 필수 단계 누락: {required}"
 
     review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
     review_wf = _load_yaml(WORKFLOWS_DIR / "weekly-copilot-review.yml")

@@ -31,6 +31,7 @@ flowchart TD
 
     MON0900["매주 월요일 09:00 한국 표준시"] --> DEP["dependabot.yml (uv · Docker · Terraform · Actions · npm)"]
     MON0900 --> WREP["weekly-report.yml (12종 도구 실측 -> docs/reports/ 풀 리퀘스트)"]
+    MON0915["매주 월요일 09:15 한국 표준시"] --> WOPS["weekly-ops-report.yml (라이브 가용성·TLS·단가·공급망 -> docs/ops-reports/ 풀 리퀘스트)"]
     MON0930["매주 월요일 09:30 한국 표준시"] --> WREV["weekly-copilot-review.yml (증분 변경분 읽기 전용 리뷰 -> docs/reviews/ 풀 리퀘스트)"]
 ```
 
@@ -46,6 +47,7 @@ flowchart TD
 | [`.github/workflows/cost.yml`](../../.github/workflows/cost.yml) | `deploy/gcp/**`·`infracost*.yml`·`scripts/cost_guard.py` 변경 풀 리퀘스트/`main` 푸시, 수동 실행 | 오프라인 정적 비용 가드레일(`deploy/gcp/check_cost_guardrails.py`) 항상 강제 → 인증 토큰 존재 시 `Infracost` v2 또는 v0.10 실행 후 `scripts/cost_guard.py`로 월 `$10 USD` 상한 강제 | 풀 리퀘스트 비용표 코멘트(v0.10 모드), 상한 초과 시 차단 | 선택: `INFRACOST_CLI_AUTHENTICATION_TOKEN` 또는 `INFRACOST_API_KEY` |
 | [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) | `main` 푸시, 수동 실행 | ① `ci.yml` 재호출 전체 통과 필수<br>② `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 불변 이미지 빌드(`:GITHUB_SHA`) → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ `Cloud Run` 배포 후 `deploy/onprem/acceptance_check.py` 라이브 검수 실패 시 직전 정상 리비전으로 자동 롤백 | `release-sbom-cyclonedx` 아티팩트, `SLSA` 증명, `Cloud Run` 트래픽 전환 | 변수: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOY_SERVICE_ACCOUNT` (선택: `GCP_REGION`, `GCP_AR_REPO`, `GCP_CLOUD_RUN_SERVICE`) |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 매주 월요일 09:00 한국 표준시(`0 0 * * 1`), 수동 실행 | `SHA-256` 검증된 `gitleaks`·`trivy`·`kubeconform`·`actionlint` 설치 후 `scripts/generate_verification_reports.py` 실행 및 `--check` 무결성 검증 | `docs/reports/` 갱신 시 `chore/weekly-verification-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` |
+| [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 매주 월요일 09:15 한국 표준시(`15 0 * * 1`), 수동 실행 | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)로 라이브 엔드포인트·`TLS` 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동을 원시 JSON으로 수집하고 `--check` 무결성 검증 | `docs/ops-reports/OPS_REPORT.md` 및 원시 JSON 갱신 시 `chore/weekly-ops-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` (선택: Google Cloud 워크로드 신원 연합 변수) |
 | [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 매주 월요일 09:30 한국 표준시(`30 0 * * 1`), 수동 실행 | 지난주 증분 변경분 추출 후 `@github/copilot` 명령줄 도구 읽기 전용 코드 리뷰 실행 및 `docs/reviews/` 외 무변경 가드 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰) |
 | [`.github/dependabot.yml`](../../.github/dependabot.yml) | 매주 월요일 09:00 한국 표준시 | `uv`, `docker`, `terraform(/deploy/gcp)`, `github-actions`, `npm(/frontend)` 5개 생태계 묶음 업데이트 | 생태계별 그룹 풀 리퀘스트 자동 생성 | 없음 |
 | [`.gitlab-ci.yml`](../../.gitlab-ci.yml) | 폐쇄망 `GitLab Runner` 파이프라인 | `lint_and_arch` → `unit_slice_contract`(커버리지 `>=80%`)·`frontend_test_build` → `security_sast`(`Ruff S`) | 온프레미스·폐쇄망 환경 지속적 통합 검증 | 없음 |

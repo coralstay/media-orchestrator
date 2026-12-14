@@ -62,6 +62,7 @@ REQUIRED_META_KEYS: frozenset[str] = frozenset(
 DEFAULT_EXCLUDE_PATHSPECS: tuple[str, ...] = (
     ":(exclude)docs/reviews/**",
     ":(exclude)docs/reports/**",
+    ":(exclude)docs/ops-reports/**",
     ":(exclude)references/**",
     ":(exclude,glob)**/*.bak",
     ":(exclude,glob)**/*.bak/**",
