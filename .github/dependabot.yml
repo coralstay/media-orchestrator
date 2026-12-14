@@ -49,8 +49,10 @@ updates:
       timezone: "Asia/Seoul"
     open-pull-requests-limit: 2
     ignore:
-      - dependency-name: "hashicorp/google*"
-        update-types: ["version-update:semver-major"]
+      - dependency-name: "hashicorp/google"
+        versions: [">= 7.0.0"]
+      - dependency-name: "hashicorp/google-beta"
+        versions: [">= 7.0.0"]
     groups:
       terraform-providers:
         patterns:
