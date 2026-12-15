@@ -146,7 +146,7 @@ jobs:
           echo "::add-mask::${CLIENT_KEY}"
           echo "::add-mask::${ADMIN_KEY}"
           if ! MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
-            python3 deploy/onprem/acceptance_check.py --url "${TAGGED_URL}"; then
+            python3 deploy/onprem/acceptance_check.py --url "${TAGGED_URL}" --expected-env "${RUNTIME_ENV}"; then
             echo "::error::리비전 자동 검수 실패 — 외부 운영 트래픽을 전환하지 않고 직전 정상 리비전(${PREV_REV})을 유지합니다."
             if [ -n "${PREV_REV}" ]; then
               gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \

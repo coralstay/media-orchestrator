@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+# ---
+# title: .githooks/pre-commit
+# description: 커밋 직전에 source-header 헤더·4절 검사를 강제하는 git pre-commit 훅
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-15'
+# updated_date: '2026-12-15'
+# ---
+# [왜] 에이전트 훅(.agents/hooks.json)은 edit_file·write_file만 막으므로, 셸 명령(sed -i 등)으로
+#   YAML 헤더나 [왜] [동작] [확인] [한계] 4절이 지워진 파일도 커밋 단계에서 반드시 차단해야 한다.
+# [동작] git 스테이징 시점에 PATH 또는 ~/githubs/bin에서 source-header를 찾아 `fix --staged` 뒤
+#   `lint --staged --strict`를 실행하며 도구가 없으면 실패(exit 1, fail-closed)한다.
+# [확인] tests/unit/test_guard_source_header_edit.py 및 `make hooks` 설정 후 커밋 실행으로 검증한다.
+# [한계] `git commit --no-verify`로 우회할 수 있으나 .agents/hooks.json과 ci.yml source-header 잡이 보완한다.
+"""source-header 검사를 강제하는 git pre-commit 훅."""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+FALLBACK = Path.home() / "githubs" / "bin" / "source-header"
+
+
+def find_tool() -> str | None:
+    override = os.environ.get("SOURCE_HEADER_BIN")
+    if override:
+        return override if Path(override).exists() else None
+    found = shutil.which("source-header")
+    if found:
+        return found
+    if FALLBACK.exists():
+        return str(FALLBACK)
+    return None
+
+
+def main() -> int:
+    tool = find_tool()
+    if tool is None:
+        sys.stderr.write(
+            "pre-commit: source-header 를 찾지 못해 커밋을 막습니다. "
+            "~/githubs/bin 을 PATH 에 두거나 SOURCE_HEADER_BIN 을 지정하세요.\n"
+        )
+        return 1
+    for step in (["fix", "--staged"], ["lint", "--staged", "--strict"]):
+        code = subprocess.call([tool, *step])  # noqa: S603
+        if code != 0:
+            return code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

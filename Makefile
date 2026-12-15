@@ -5,16 +5,19 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-15'
 # ---
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
+.PHONY: help hooks lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
+
+hooks: ## git pre-commit 훅(.githooks) 활성화 — 커밋 직전 source-header --strict 강제
+	git config core.hooksPath .githooks
 
 lint: ## 정적 분석·보안 규칙(Ruff S 포함)·죽은 코드(vulture)·소스 헤더·GitHub Actions 린트
 	$(RUFF) check contracts document-core platform gateway-fastapi worker-document tests deploy scripts
