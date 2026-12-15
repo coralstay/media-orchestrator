@@ -9,49 +9,25 @@
       "msg": ""
     },
     {
+      "filename": "deploy/k8s/networkpolicy.yaml",
+      "kind": "NetworkPolicy",
+      "name": "media-orchestrator-gateway-netpol",
+      "version": "networking.k8s.io/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/networkpolicy.yaml",
+      "kind": "NetworkPolicy",
+      "name": "media-orchestrator-worker-netpol",
+      "version": "networking.k8s.io/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
       "filename": "deploy/k8s/configmap.yaml",
       "kind": "ConfigMap",
       "name": "media-orchestrator-config",
-      "version": "v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
-      "filename": "deploy/k8s/secret.example.yaml",
-      "kind": "Secret",
-      "name": "media-orchestrator-secrets",
-      "version": "v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
-      "filename": "deploy/k8s/gateway-deployment.yaml",
-      "kind": "Deployment",
-      "name": "media-orchestrator-gateway",
-      "version": "apps/v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
-      "filename": "deploy/k8s/services.yaml",
-      "kind": "Service",
-      "name": "media-orchestrator-gateway",
-      "version": "v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
-      "filename": "deploy/k8s/worker-deployment.yaml",
-      "kind": "Deployment",
-      "name": "media-orchestrator-worker",
-      "version": "apps/v1",
-      "status": "statusValid",
-      "msg": ""
-    },
-    {
-      "filename": "deploy/k8s/services.yaml",
-      "kind": "Service",
-      "name": "media-orchestrator-worker-metrics",
       "version": "v1",
       "status": "statusValid",
       "msg": ""
@@ -65,10 +41,18 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/networkpolicy.yaml",
-      "kind": "NetworkPolicy",
-      "name": "media-orchestrator-gateway-netpol",
-      "version": "networking.k8s.io/v1",
+      "filename": "deploy/k8s/services.yaml",
+      "kind": "Service",
+      "name": "media-orchestrator-gateway",
+      "version": "v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/services.yaml",
+      "kind": "Service",
+      "name": "media-orchestrator-worker-metrics",
+      "version": "v1",
       "status": "statusValid",
       "msg": ""
     },
@@ -81,10 +65,26 @@
       "msg": ""
     },
     {
-      "filename": "deploy/k8s/networkpolicy.yaml",
-      "kind": "NetworkPolicy",
-      "name": "media-orchestrator-worker-netpol",
-      "version": "networking.k8s.io/v1",
+      "filename": "deploy/k8s/gateway-deployment.yaml",
+      "kind": "Deployment",
+      "name": "media-orchestrator-gateway",
+      "version": "apps/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/worker-deployment.yaml",
+      "kind": "Deployment",
+      "name": "media-orchestrator-worker",
+      "version": "apps/v1",
+      "status": "statusValid",
+      "msg": ""
+    },
+    {
+      "filename": "deploy/k8s/secret.example.yaml",
+      "kind": "Secret",
+      "name": "media-orchestrator-secrets",
+      "version": "v1",
       "status": "statusValid",
       "msg": ""
     }

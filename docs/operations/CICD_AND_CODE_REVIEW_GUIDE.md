@@ -24,7 +24,7 @@ updated_date: '2026-12-15'
 | **단기 작업 브랜치** | `feat/*`, `fix/*`, `chore/*`, `docs/*`, `dependabot/*`, `chore/weekly-*` — **수명 수 시간~최대 1~2일** 목표, 소규모 배치로 자주 통합 |
 | **병합 방식** | **`Squash and merge` 전용** (`allow_squash_merge: true`, `allow_merge_commit: false`, `allow_rebase_merge: false`, `required_linear_history: true`, `allow_auto_merge: true`) |
 | **브랜치 정리** | 병합 직후 단기 브랜치 자동 삭제 (`delete_branch_on_merge: true`) |
-| **보호 및 무결성** | `main` 필수 상태 검사 7종(`fast-gates`, `coverage`, `integration-and-e2e`, `secret-and-sast`, `iac-and-container-scan`, `frontend`, `sonar`) · 병합 전 최신화(`strict: true`) · 서명 커밋 필수(`required_signatures: true`) · 강제 푸시/삭제 차단 |
+| **보호 및 무결성** | `main` 필수 상태 검사 8종(`fast-gates`, `coverage`, `integration-and-e2e`, `secret-and-sast`, `iac-and-container-scan`, `frontend`, `sonar`, `Source Header`) · 병합 전 최신화(`strict: true`) · 서명 커밋 필수(`required_signatures: true`) · 강제 푸시/삭제 차단 |
 | **릴리스 및 구버전 핫픽스** | **배포 버튼은 사람이 직접 실행(지속적 전달, `workflow_dispatch` 전용)**: `deploy_env=dev`는 외부 트래픽 0% 개발 프리뷰 태그 주소(`dev---...`)에 배포, `deploy_env=prod`는 후보 사전 검수 후 외부 운영 100% 전환. 화면·기능 분기는 서버 단일 정본(`/v1/capabilities`)과 `enforce_feature()` + 프론트엔드 `FeatureGate`로 제어. 온프레미스 구버전 긴급 패치가 실제 필요할 때만 태그(`vX.Y.Z`)에서 `release/vX.Y`를 **사후 분기**해 `cherry-pick` |
 
 ---
