@@ -546,7 +546,8 @@ def download_document_artifact(
                 detail=f"작업을 찾을 수 없습니다: {job_id}",
                 trace_id=trace_id,
             )
-        art_map = snap.get("artifacts") if isinstance(snap.get("artifacts"), dict) else {}
+        raw_artifacts = snap.get("artifacts")
+        art_map: dict[str, Any] = raw_artifacts if isinstance(raw_artifacts, dict) else {}
         art_entry = art_map.get(output_format.value)
         if isinstance(art_entry, dict):
             storage_key = str(art_entry.get("storage_key") or "")
