@@ -6,7 +6,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 주석 정리 단계나 실수로 파일 머리 YAML 헤더와 [왜] [동작] [확인] [한계] 4절(source-header decision-1)이
 #   삭제되는 것을 에이전트 판단에 맡기지 않고 도구 실행 전에 확정적으로 막아야 한다.
@@ -31,6 +31,7 @@ FIELD_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:")
 SECTION_RE = re.compile(r"^\[(" + "|".join(SECTIONS) + r")\]")
 SHELL_SPLIT_RE = re.compile(r"&&|\|\||[;|&\n]")
 ARG_TAKING_SHORT_FLAGS = set("mFcCtu")
+MAIN_PUSH_REFS = frozenset({"main", "refs/heads/main"})
 
 
 def _strip_prefix(line: str, prefix: str) -> str | None:
@@ -165,9 +166,52 @@ def _skips_hooks(tokens: list[str]) -> bool:
     return False
 
 
+def _targets_main_branch(push_args: list[str]) -> bool:
+    for tok in push_args:
+        if tok.startswith("-"):
+            continue
+        dst = tok.split(":", 1)[1] if ":" in tok else tok
+        if dst in MAIN_PUSH_REFS:
+            return True
+    return False
+
+
+def _check_git_push_tokens(tokens: list[str]) -> str | None:
+    if "git" not in tokens:
+        return None
+    after_git = tokens[tokens.index("git") + 1 :]
+    if "push" not in after_git:
+        return None
+    push_idx = after_git.index("push")
+    pre_push_args = after_git[:push_idx]
+    push_args = after_git[push_idx + 1 :]
+    if "--no-verify" in push_args:
+        return "git push --no-verify 는 금지입니다. .githooks/pre-push 공개·비밀 검증을 통과시켜 푸시하세요."
+    if any("credential.helper" in tok for tok in pre_push_args) or any(
+        tok.startswith(("https://", "http://")) for tok in push_args
+    ):
+        return (
+            "HTTPS 우회 푸시는 금지입니다. enclave-ssh-queue 클릭 승인을 거치는 SSH(origin, git@github.com:...)로만 푸시하세요."
+        )
+    if _targets_main_branch(push_args):
+        return "main 브랜치 직접 푸시는 금지입니다. 단기 브랜치(feat/*)로 푸시 후 풀 리퀘스트를 사용하세요."
+    return None
+
+
+def _check_prod_workflow_tokens(tokens: list[str]) -> str | None:
+    if len(tokens) < 3 or tokens[0] != "gh" or tokens[1] != "workflow" or tokens[2] != "run":
+        return None
+    joined = " ".join(tokens[3:])
+    if re.search(r"\bdeploy_env=prod\b", joined):
+        return "운영 배포(deploy_env=prod)는 사람 승인 경계입니다. GitHub Actions UI 또는 사람 확인 후 실행하세요."
+    if re.search(r"\baction=(?:advance|promote)\b", joined):
+        return "운영 카나리 승격(advance/promote)은 사람 승인 경계입니다. GitHub Environment(production) 승인을 거치세요."
+    return None
+
+
 def check_command(command: str) -> str | None:
     if "hooksPath" in command and not re.search(r"core\.hooksPath\s+\.githooks\b", command):
-        return "core.hooksPath 를 .githooks 밖으로 바꾸는 명령은 금지입니다 (source-header pre-commit 훅 보호)."
+        return "core.hooksPath 를 .githooks 밖으로 바꾸는 명령은 금지입니다 (pre-commit·pre-push 훅 보호)."
     for segment in SHELL_SPLIT_RE.split(command):
         try:
             tokens = shlex.split(segment)
@@ -175,6 +219,12 @@ def check_command(command: str) -> str | None:
             tokens = segment.split()
         if _skips_hooks(tokens):
             return "git commit --no-verify / -n 은 금지입니다. source-header pre-commit 훅을 통과시켜 커밋하세요."
+        push_err = _check_git_push_tokens(tokens)
+        if push_err:
+            return push_err
+        wf_err = _check_prod_workflow_tokens(tokens)
+        if wf_err:
+            return wf_err
     return None
 
 

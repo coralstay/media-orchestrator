@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-17'
 # ---
 # [왜] YAML 헤더와 [왜] [동작] [확인] [한계] 4절을 지키는 3겹 보호(에이전트 훅·pre-commit·ci.yml)가
 #   회귀하지 않도록 판정 로직과 저장소 배선을 단위 테스트로 고정한다.
@@ -89,6 +89,25 @@ def test_command_guard_blocks_no_verify_and_hooks_path_override() -> None:
     assert guard.decide({"toolCall": {"name": "run_command", "args": {"CommandLine": "git config core.hooksPath /dev/null"}}})["decision"] == "deny"
     assert guard.decide({"toolCall": {"name": "run_command", "args": {"CommandLine": "git config core.hooksPath .githooks"}}}) == {}
     assert guard.decide({"toolCall": {"name": "run_command", "args": {"CommandLine": "git commit -m 'normal'"}}}) == {}
+    # 공개 저장소 푸시 잠금(HTTPS 우회·main 직접 푸시·--no-verify) 및 운영 배포 차단
+    for cmd in (
+        "git push --no-verify origin feat/x",
+        "git push https://github.com/coralstay/media-orchestrator.git HEAD:refs/heads/feat/x",
+        "git -c credential.helper='!gh auth git-credential' push origin feat/x",
+        "git push origin main",
+        "git push origin HEAD:refs/heads/main",
+        "gh workflow run deploy.yml --ref main -f deploy_env=prod",
+        "gh workflow run rollout-control.yml --ref main -f action=advance",
+        "gh workflow run rollout-control.yml --ref main -f action=promote",
+    ):
+        assert guard.decide({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}})["decision"] == "deny"
+    for ok_cmd in (
+        "git push origin feat/my-branch",
+        "gh workflow run deploy.yml --ref main -f deploy_env=dev",
+        "gh workflow run rollout-control.yml --ref main -f action=status",
+        "gh workflow run rollout-control.yml --ref main -f action=rollback",
+    ):
+        assert guard.decide({"toolCall": {"name": "run_command", "args": {"CommandLine": ok_cmd}}}) == {}
 
 
 @pytest.mark.unit
@@ -104,6 +123,18 @@ def test_main_fails_closed_on_invalid_json_and_three_layers_are_wired() -> None:
     pre_commit = REPO_ROOT / ".githooks" / "pre-commit"
     assert pre_commit.is_file()
     assert bool(pre_commit.stat().st_mode & stat.S_IXUSR)
+    pre_push = REPO_ROOT / ".githooks" / "pre-push"
+    assert pre_push.is_file()
+    assert bool(pre_push.stat().st_mode & stat.S_IXUSR)
+    https_block = subprocess.run(  # noqa: S603
+        [sys.executable, str(pre_push), "origin", "https://github.com/coralstay/media-orchestrator.git"],
+        input=f"refs/heads/feat/x {'a' * 40} refs/heads/feat/x {'0' * 40}\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert https_block.returncode == 1
+    assert "HTTPS" in https_block.stderr
     env = {**os.environ, "SOURCE_HEADER_BIN": "/nonexistent/source-header"}
     proc = subprocess.run([sys.executable, str(pre_commit)], env=env, capture_output=True, text=True, check=False)  # noqa: S603
     assert proc.returncode == 1

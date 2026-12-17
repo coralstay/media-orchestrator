@@ -1,6 +1,6 @@
 # ---
 # title: rollout-control
-# description: 빌드 없이 10~20초 내에 카나리 단계 전진(advance)·전면 승격(promote)·비상 수동 롤백(rollback)·상태 조회(status)를 수행하는 고속 롤아웃 제어 워크플로
+# description: 빌드 없이 10~20초 내에 카나리 상태 조회(즉시), 단계 승격(production 사람 승인 필수), 비상 수동 롤백(production-rollback 즉시 실행)을 수행하는 고속 롤아웃 제어 워크플로
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "실행 동작 (status: 현황 조회, advance: 다음 카나리 단계 승격, promote: 100% 승격, rollback: 즉시 stable/prev-stable 100% 복구)"
+        description: "실행 동작 (status: 즉시 조회, advance/promote: production 사람 승인 후 승격, rollback: 즉시 비상 복구)"
         required: true
         default: "status"
         type: choice
@@ -46,19 +46,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  rollout-control:
-    name: Fast Cloud Run Rollout Control (${{ inputs.action }})
-    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+  rollout-status:
+    name: Rollout Status (Read-Only)
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != '' && inputs.action == 'status'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
     env:
-      ROLLOUT_ACTION: ${{ inputs.action }}
       CANARY_STEPS: ${{ inputs.canary_steps || '1,5,25,50' }}
-      SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
-      TARGET_REVISION: ${{ inputs.target_revision || '' }}
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
     steps:
@@ -68,7 +65,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 7c52f32338827f6ec69d2a3a699cdcc13d7485d0
+          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
@@ -81,52 +78,120 @@ jobs:
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
 
-      - name: Execute rollout control action (${{ inputs.action }})
+      - name: Query Cloud Run rollout status
+        run: |
+          PYTHONPATH=".rollout-engine" python3 .rollout-engine/engine/canary_rollout.py \
+            --manifest deploy/rollout.json \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --steps "${CANARY_STEPS}" \
+            status | tee control-result.json
+          {
+            echo "### Rollout Status 조회 결과"
+            echo '```json'
+            cat control-result.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rollout-advance-promote:
+    name: Production Rollout Advance / Promote (Human Approval Required)
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != '' && (inputs.action == 'advance' || inputs.action == 'promote')
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROLLOUT_ACTION: ${{ inputs.action }}
+      CANARY_STEPS: ${{ inputs.canary_steps || '1,5,25,50' }}
+      SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
+          path: .rollout-engine
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Execute human-approved advance or promote (${{ inputs.action }})
         run: |
           export PYTHONPATH=".rollout-engine"
-          case "${ROLLOUT_ACTION}" in
-            status)
-              python3 .rollout-engine/engine/canary_rollout.py \
-                --manifest deploy/rollout.json \
-                --project "${GCP_PROJECT_ID}" \
-                --region "${GCP_REGION}" \
-                --steps "${CANARY_STEPS}" \
-                status | tee control-result.json
-              ;;
-            advance)
-              python3 .rollout-engine/engine/canary_rollout.py \
-                --manifest deploy/rollout.json \
-                --project "${GCP_PROJECT_ID}" \
-                --region "${GCP_REGION}" \
-                --steps "${CANARY_STEPS}" \
-                advance \
-                --soak-seconds "${SOAK_SECONDS}" | tee control-result.json
-              ;;
-            promote)
-              python3 .rollout-engine/engine/canary_rollout.py \
-                --manifest deploy/rollout.json \
-                --project "${GCP_PROJECT_ID}" \
-                --region "${GCP_REGION}" \
-                --steps "${CANARY_STEPS}" \
-                advance \
-                --promote \
-                --soak-seconds "${SOAK_SECONDS}" | tee control-result.json
-              ;;
-            rollback)
-              python3 .rollout-engine/engine/canary_rollout.py \
-                --manifest deploy/rollout.json \
-                --project "${GCP_PROJECT_ID}" \
-                --region "${GCP_REGION}" \
-                rollback \
-                --target-revision "${TARGET_REVISION}" | tee control-result.json
-              ;;
-            *)
-              echo "::error::지원하지 않는 rollout action: ${ROLLOUT_ACTION}"
-              exit 1
-              ;;
-          esac
+          EXTRA_ARGS=""
+          if [ "${ROLLOUT_ACTION}" = "promote" ]; then
+            EXTRA_ARGS="--promote"
+          fi
+          python3 .rollout-engine/engine/canary_rollout.py \
+            --manifest deploy/rollout.json \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --steps "${CANARY_STEPS}" \
+            advance ${EXTRA_ARGS} \
+            --soak-seconds "${SOAK_SECONDS}" | tee control-result.json
           {
-            echo "### Rollout Control 결과 (\`${ROLLOUT_ACTION}\`)"
+            echo "### Production Rollout 결과 (\`${ROLLOUT_ACTION}\`)"
+            echo '```json'
+            cat control-result.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rollout-emergency-rollback:
+    name: Emergency Manual Rollback (Immediate Recovery)
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != '' && inputs.action == 'rollback'
+    environment: production-rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TARGET_REVISION: ${{ inputs.target_revision || '' }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
+          path: .rollout-engine
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Execute immediate emergency rollback (stable / prev-stable 100%)
+        run: |
+          PYTHONPATH=".rollout-engine" python3 .rollout-engine/engine/canary_rollout.py \
+            --manifest deploy/rollout.json \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            rollback \
+            --target-revision "${TARGET_REVISION}" | tee control-result.json
+          {
+            echo "### 비상 수동 롤백 완료 (production-rollback)"
             echo '```json'
             cat control-result.json
             echo '```'

@@ -99,6 +99,10 @@ def test_canary_rollout_and_terraform_traffic_contract() -> None:
     rollout_ctrl_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
     rollout_ctrl_wf = _load_yaml(WORKFLOWS_DIR / "rollout-control.yml")
     assert "push" not in (rollout_ctrl_wf.get("on") or rollout_ctrl_wf.get(True) or {})
+    assert rollout_ctrl_wf["jobs"]["rollout-advance-promote"].get("environment") == "production"
+    assert rollout_ctrl_wf["jobs"]["rollout-emergency-rollback"].get("environment") == "production-rollback"
+    deploy_wf = _load_yaml(WORKFLOWS_DIR / "deploy.yml")
+    assert "production" in str(deploy_wf["jobs"]["deploy-gcp"].get("environment") or "")
     for required in (
         "coralstay/canary-rollout-lab",
         "deploy/rollout.json",
