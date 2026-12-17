@@ -6,7 +6,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 테스트·커버리지·변이·정적보안·인프라 수치를 수작업으로 옮겨 적을 때 생기는 문서 드리프트와 신뢰성 저하를 원천 차단한다.
 # [동작] 각 검증 도구를 네이티브 출력 옵션(--junitxml, --cov-report=json, --json, --format json 등)으로 실행해
@@ -659,6 +659,7 @@ def format_metrics_summary(tool_id: str, metrics: dict[str, Any]) -> str:
 def render_markdown(summary: dict[str, Any]) -> str:
     """summary.json을 기반으로 사람이 읽고 원시 아티팩트로 바로 이동할 수 있는 마크다운 리포트를 렌더링한다."""
     date_str = str(summary["generated_at_utc"])[:10]
+    updated_str = str(summary.get("rendered_date") or date_str)[:10]
     lines = [
         "---",
         "title: verification-report",
@@ -667,13 +668,15 @@ def render_markdown(summary: dict[str, Any]) -> str:
         "license: AGPL-3.0-only",
         "status: draft",
         f"created_date: '{date_str}'",
-        f"updated_date: '{date_str}'",
+        f"updated_date: '{updated_str}'",
         "---",
         "",
         "# 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)",
         "",
         "> 이 문서는 수작업으로 수치를 옮겨 적지 않고 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구를 직접 실행해 얻은 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.",
         "",
+        "- **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)",
+        "- **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)",
         f"- **기준 커밋 (`HEAD`)**: `{summary['git_commit_sha']}`",
         f"- **생성 시각 (`UTC`)**: `{summary['generated_at_utc']}`",
         f"- **전체 판정**: **`{summary['overall_status']}`** (`{summary['passed_tools']}/{summary['total_tools']}` 도구 통과)",

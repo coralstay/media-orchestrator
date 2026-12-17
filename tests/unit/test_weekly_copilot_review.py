@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 매주 월요일 GitHub Copilot 코드 리뷰 스크립트가 증분 커밋 경계, 순환 리뷰 제외, 동일 날짜 덮어쓰기 방지, 옵션·경로 주입 차단, 패치 상한 절단, 읽기 전용 플래그, --check 무결성 검증, Fail-Closed 오류 처리를 정확히 수행하는지 오프라인에서 보증한다.
 # [동작] 임시 Git 저장소와 가짜 copilot 실행 파일을 이용해 생애주기·동일 날짜 순번 정렬·입력 검증·메타데이터 살균·--check 변조 탐지·타임아웃·프롬프트 크기 상한을 독립된 단위 테스트로 검증한다.
@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import stat
 import subprocess
@@ -327,6 +326,6 @@ def test_dry_run_and_check_against_real_media_orchestrator_repo(monkeypatch: pyt
     from scripts.weekly_copilot_review import main
 
     monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
-    assert os.path.isdir(_ROOT / ".git")
+    assert (_ROOT / ".git").exists()
     assert main(["--repo-root", str(_ROOT), "--mode", "full-snapshot", "--dry-run"]) == 0
     assert main(["--repo-root", str(_ROOT), "--check", "--license", "AGPL-3.0-only"]) == 0

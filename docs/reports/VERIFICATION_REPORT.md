@@ -5,13 +5,15 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-15'
-updated_date: '2026-12-15'
+updated_date: '2026-12-17'
 ---
 
 # 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)
 
 > 이 문서는 수작업으로 수치를 옮겨 적지 않고 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구를 직접 실행해 얻은 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.
 
+- **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)
+- **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)
 - **기준 커밋 (`HEAD`)**: `0638fb927eb9c47543300e64c8e70efb5755f5b5`
 - **생성 시각 (`UTC`)**: `2026-12-15T00:46:29Z`
 - **전체 판정**: **`PASS`** (`12/12` 도구 통과)
