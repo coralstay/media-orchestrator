@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] Roy Fielding REST 제약과 IETF RFC 9110·9111·9457·8288에 맞춰 상태 비저장 하이퍼미디어 탐색(Link/_links),
 #   폴링 대역폭 절감(ETag + If-None-Match -> 304), 업데이트 손실 방지(If-Match -> 412),
@@ -19,10 +19,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import unicodedata
 import uuid
+from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
@@ -84,6 +86,52 @@ _DEFAULT_OUTPUT_FORMATS: tuple[OutputFormat, ...] = (
     OutputFormat.CHUNKS,
     OutputFormat.REPORT,
 )
+_SHARED_JOB_STATE_PREFIX = "jobs/state"
+
+
+def _shared_job_state_key(job_id: str) -> str:
+    return f"{_SHARED_JOB_STATE_PREFIX}/{job_id}.json"
+
+
+def _write_shared_job_snapshot(
+    container: GatewayContainer,
+    row: DocumentJobRow,
+    presented: DocumentJobResponse,
+) -> None:
+    """카나리 분할 중 타 리비전(/tmp SQLite 분리)에서도 작업을 조회·다운로드할 수 있게 공유 스토리지에 스냅샷을 남긴다(S08)."""
+    try:
+        repro = container.repo.get_latest_repro_bundle(row.job_id)
+        artifact_meta = {
+            fmt.value: {"storage_key": art.storage_key, "sha256": art.sha256}
+            for fmt, art in row.artifact_by_format().items()
+        }
+        snapshot = {
+            "job": presented.model_dump(mode="json"),
+            "etag": row.compute_etag(),
+            "updated_at": row.updated_at.isoformat(),
+            "artifacts": artifact_meta,
+            "repro_storage_key": repro.storage_key if repro is not None else None,
+        }
+        container.storage.put_bytes(
+            _shared_job_state_key(row.job_id),
+            json.dumps(snapshot, ensure_ascii=False).encode("utf-8"),
+            content_type="application/json",
+        )
+    except Exception as exc:
+        _LOG.warning("shared_job_snapshot_write_failed", job_id=row.job_id, error=str(exc))
+
+
+def _load_shared_job_snapshot(storage: StoragePort, job_id: str) -> dict[str, Any] | None:
+    """로컬 DB에 없는 작업을 공유 스토리지(GCS/Local)에서 조회한다(S08)."""
+    try:
+        raw = storage.get_bytes(_shared_job_state_key(job_id))
+        parsed = json.loads(raw.decode("utf-8"))
+        return parsed if isinstance(parsed, dict) else None
+    except FileNotFoundError:
+        return None
+    except Exception as exc:
+        _LOG.warning("shared_job_snapshot_read_failed", job_id=job_id, error=str(exc))
+        return None
 
 
 class GatewayContainer:
@@ -381,7 +429,9 @@ async def submit_document_job(  # ---- 2
         if container.settings.dispatch_mode == DispatchMode.INLINE
         else persisted_row
     )
-    return present_job_response(latest_row, container.repo, response=response)
+    presented = present_job_response(latest_row, container.repo, response=response)
+    _write_shared_job_snapshot(container, latest_row, presented)
+    return presented
 
 
 @router.get("/jobs", response_model=DocumentJobListResponse, summary="도큐먼트 작업 목록 조회 (RFC 8288 Link 페이지네이션)")
@@ -424,7 +474,31 @@ def get_document_job(
     container: Annotated[GatewayContainer, Depends(get_container)] = ...,  # type: ignore[assignment]
 ) -> DocumentJobResponse | Response:
     """단일 작업 상태를 조회한다. `If-None-Match`가 현재 `ETag`와 일치하면 304 Not Modified를 반환한다."""
-    row = _require_job_row(container.repo, job_id, getattr(request.state, "trace_id", ""))
+    row = container.repo.get_job(job_id)
+    if row is None:
+        snap = _load_shared_job_snapshot(container.storage, job_id)
+        if snap is None:
+            raise ProblemDetailError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                title="Document Job Not Found",
+                error_code="DOC_JOB_NOT_FOUND",
+                detail=f"작업을 찾을 수 없습니다: {job_id}",
+                trace_id=getattr(request.state, "trace_id", ""),
+            )
+        etag = str(snap.get("etag") or "")
+        updated_raw = str(snap.get("updated_at") or "")
+        last_mod = format_http_date(datetime.fromisoformat(updated_raw)) if updated_raw else ""
+        if etag and matches_if_none_match(if_none_match, etag):
+            hdrs = {"ETag": etag, "Cache-Control": "private, no-cache"}
+            if last_mod:
+                hdrs["Last-Modified"] = last_mod
+            return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=hdrs)
+        if etag:
+            response.headers["ETag"] = etag
+        if last_mod:
+            response.headers["Last-Modified"] = last_mod
+        response.headers["Cache-Control"] = "private, no-cache"
+        return DocumentJobResponse.model_validate(snap["job"])
     etag = row.compute_etag()
     if matches_if_none_match(if_none_match, etag):
         return Response(
@@ -435,7 +509,9 @@ def get_document_job(
                 "Cache-Control": "private, no-cache",
             },
         )
-    return present_job_response(row, container.repo, response=response)
+    presented = present_job_response(row, container.repo, response=response)
+    _write_shared_job_snapshot(container, row, presented)
+    return presented
 
 
 @router.get(
@@ -452,9 +528,31 @@ def download_document_artifact(
 ) -> Response:
     """완료된 작업의 지정 포맷 산출물 바이트를 불변 캐시·강한 ETag 헤더와 함께 반환한다."""
     trace_id = getattr(request.state, "trace_id", "")
-    row = _require_job_row(container.repo, job_id, trace_id)
-    artifact = row.artifact_by_format().get(output_format)
-    if artifact is None:
+    row = container.repo.get_job(job_id)
+    storage_key = ""
+    sha256_hex = ""
+    if row is not None:
+        artifact = row.artifact_by_format().get(output_format)
+        if artifact is not None:
+            storage_key = artifact.storage_key
+            sha256_hex = artifact.sha256
+    else:
+        snap = _load_shared_job_snapshot(container.storage, job_id)
+        if snap is None:
+            raise ProblemDetailError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                title="Document Job Not Found",
+                error_code="DOC_JOB_NOT_FOUND",
+                detail=f"작업을 찾을 수 없습니다: {job_id}",
+                trace_id=trace_id,
+            )
+        raw_artifacts = snap.get("artifacts")
+        art_map: dict[str, Any] = raw_artifacts if isinstance(raw_artifacts, dict) else {}
+        art_entry = art_map.get(output_format.value)
+        if isinstance(art_entry, dict):
+            storage_key = str(art_entry.get("storage_key") or "")
+            sha256_hex = str(art_entry.get("sha256") or "")
+    if not storage_key or not sha256_hex:
         raise ProblemDetailError(
             status_code=status.HTTP_404_NOT_FOUND,
             title="Artifact Not Ready",
@@ -462,7 +560,7 @@ def download_document_artifact(
             detail=f"요청한 산출물({output_format.value})이 아직 생성되지 않았습니다.",
             trace_id=trace_id,
         )
-    etag = f'"{artifact.sha256}"'
+    etag = f'"{sha256_hex}"'
     common_headers = {
         "ETag": etag,
         "Cache-Control": "private, max-age=31536000, immutable",
@@ -472,7 +570,7 @@ def download_document_artifact(
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=common_headers)
 
     try:
-        data = container.storage.get_bytes(artifact.storage_key)
+        data = container.storage.get_bytes(storage_key)
     except FileNotFoundError as exc:
         raise ProblemDetailError(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -495,7 +593,12 @@ def download_repro_bundle(
 ) -> Response:
     """실패한 작업의 repro_bundle.tar.gz를 다운로드한다."""
     repro = container.repo.get_latest_repro_bundle(job_id)
-    if repro is None:
+    repro_storage_key = repro.storage_key if repro is not None else ""
+    if not repro_storage_key:
+        snap = _load_shared_job_snapshot(container.storage, job_id)
+        if snap is not None and snap.get("repro_storage_key"):
+            repro_storage_key = str(snap["repro_storage_key"])
+    if not repro_storage_key:
         raise ProblemDetailError(
             status_code=status.HTTP_404_NOT_FOUND,
             title="Repro Bundle Not Found",
@@ -504,7 +607,7 @@ def download_repro_bundle(
             trace_id=getattr(request.state, "trace_id", ""),
         )
     try:
-        bundle_bytes = container.storage.get_bytes(repro.storage_key)
+        bundle_bytes = container.storage.get_bytes(repro_storage_key)
     except FileNotFoundError as exc:
         raise ProblemDetailError(
             status_code=status.HTTP_404_NOT_FOUND,

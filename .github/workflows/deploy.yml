@@ -1,6 +1,6 @@
 # ---
 # title: deploy
-# description: 사람 수동 실행(workflow_dispatch) 시 CI 게이트 통과 후 GCP Workload Identity(OIDC)로 Artifact Registry·Cloud Run(dev 무료 프리뷰 또는 prod 무중단 승격)에 배포하는 워크플로
+# description: 사람 수동 실행(workflow_dispatch) 시 CI·Trivy·SBOM·SLSA v1.0 통과 후 dev 0% 프리뷰 또는 카나리 1단계(기본 1%)를 불변 다이제스트로 개방하는 릴리스 워크플로
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
@@ -13,19 +13,29 @@ on:
   workflow_dispatch:
     inputs:
       deploy_env:
-        description: "배포 대상 환경 (dev: 외부 트래픽 0% 개발 프리뷰 태그 주소, prod: 후보 검수 후 외부 운영 100% 전환)"
+        description: "배포 대상 (dev: 외부 트래픽 0% 개발 프리뷰, prod: 0% 사전 검수 후 카나리 1단계 개방)"
         required: true
         default: "dev"
         type: choice
         options:
           - dev
           - prod
+      canary_steps:
+        description: "운영(prod) 카나리 단계 비율 배열(쉼표 구분, 예: 1,5,25,50 또는 10,50)"
+        required: false
+        default: "1,5,25,50"
+        type: string
+      soak_seconds:
+        description: "카나리 1단계 개방 직후 집중 관찰 시간(초)"
+        required: false
+        default: "120"
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-gcp-${{ inputs.deploy_env || 'dev' }}
+  group: rollout-media-orchestrator
   cancel-in-progress: false
 
 jobs:
@@ -43,12 +53,21 @@ jobs:
       attestations: write
     env:
       DEPLOY_ENV: ${{ inputs.deploy_env || 'dev' }}
+      CANARY_STEPS: ${{ inputs.canary_steps || '1,5,25,50' }}
+      SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
       AR_REPO: ${{ vars.GCP_AR_REPO || 'media-orchestrator' }}
       CLOUD_RUN_SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'media-orchestrator-gateway' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: 7c52f32338827f6ec69d2a3a699cdcc13d7485d0
+          path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
@@ -90,8 +109,12 @@ jobs:
         run: |
           gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
           docker push "${DEPLOY_IMAGE}"
+          IMAGE_BASE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/media-orchestrator"
           DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${DEPLOY_IMAGE}" | awk -F'@' '{print $2}')"
-          echo "IMAGE_DIGEST=${DIGEST}" >> "$GITHUB_ENV"
+          {
+            echo "IMAGE_DIGEST=${DIGEST}"
+            echo "DEPLOY_IMAGE_DIGEST=${IMAGE_BASE}@${DIGEST}"
+          } >> "$GITHUB_ENV"
 
       - name: Attest SLSA Build Provenance (SLSA v1.0)
         if: env.IMAGE_DIGEST != ''
@@ -101,84 +124,74 @@ jobs:
           subject-digest: ${{ env.IMAGE_DIGEST }}
           push-to-registry: false
 
-      - name: Deploy Cloud Run Gateway (dev Preview Tag or prod Pre-Traffic Candidate Verification)
+      - name: Deploy dev 0% preview tag (no production traffic)
+        if: env.DEPLOY_ENV == 'dev'
         run: |
-          case "${DEPLOY_ENV}" in
-            dev)
-              TARGET_TAG="dev"
-              RUNTIME_ENV="development"
-              ;;
-            prod)
-              TARGET_TAG="candidate"
-              RUNTIME_ENV="production"
-              ;;
-            *)
-              echo "::error::허용되지 않은 deploy_env 값입니다: ${DEPLOY_ENV}"
-              exit 1
-              ;;
-          esac
           SERVICE_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json 2>/dev/null || echo '{}')"
-          PREV_REV="$(printf '%s' "${SERVICE_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); items=[t for t in d.get("status",{}).get("traffic",[]) if (t.get("percent") or 0) > 0 and t.get("revisionName")]; print(items[0]["revisionName"] if items else d.get("status",{}).get("latestReadyRevisionName",""))')"
-          HAS_EXISTING_TAG="$(printf '%s' "${SERVICE_JSON}" | TARGET_TAG="${TARGET_TAG}" python3 -c 'import json,os,sys; tag=os.environ["TARGET_TAG"]; d=json.load(sys.stdin); print("yes" if any(t.get("tag")==tag for t in d.get("status",{}).get("traffic",[])) else "")')"
+          HAS_EXISTING_TAG="$(printf '%s' "${SERVICE_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("yes" if any(t.get("tag")=="dev" for t in d.get("status",{}).get("traffic",[])) else "")')"
           if [ "${HAS_EXISTING_TAG}" = "yes" ]; then
             gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
               --project="${GCP_PROJECT_ID}" \
               --region="${GCP_REGION}" \
-              --remove-tags="${TARGET_TAG}" \
+              --remove-tags=dev \
               --quiet
           fi
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
             --project="${GCP_PROJECT_ID}" \
-            --image="${DEPLOY_IMAGE}" \
+            --image="${DEPLOY_IMAGE_DIGEST}" \
             --region="${GCP_REGION}" \
             --platform=managed \
             --no-traffic \
-            --tag="${TARGET_TAG}" \
-            --update-env-vars="MEDIA_ORCH_ENVIRONMENT=${RUNTIME_ENV}" \
+            --tag=dev \
+            --session-affinity \
+            --update-env-vars="MEDIA_ORCH_ENVIRONMENT=development" \
             --quiet
-          TAGGED_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json | TARGET_TAG="${TARGET_TAG}" python3 -c 'import json,os,sys; tag=os.environ["TARGET_TAG"]; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")==tag and t.get("url")]; print(urls[0] if urls else "")')"
-          if [ -z "${TAGGED_URL}" ]; then
-            echo "::error::리비전(${TARGET_TAG} 태그) URL을 조회하지 못해 배포를 중단합니다."
-            exit 1
-          fi
+          TAGGED_URL="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format=json | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")=="dev" and t.get("url")]; print(urls[0] if urls else "")')"
           CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
           ADMIN_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-admin-api-key --project="${GCP_PROJECT_ID}")"
           echo "::add-mask::${CLIENT_KEY}"
           echo "::add-mask::${ADMIN_KEY}"
-          if ! MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
-            python3 deploy/onprem/acceptance_check.py --url "${TAGGED_URL}" --expected-env "${RUNTIME_ENV}"; then
-            echo "::error::리비전 자동 검수 실패 — 외부 운영 트래픽을 전환하지 않고 직전 정상 리비전(${PREV_REV})을 유지합니다."
-            if [ -n "${PREV_REV}" ]; then
-              gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
-                --project="${GCP_PROJECT_ID}" \
-                --region="${GCP_REGION}" \
-                --to-revisions="${PREV_REV}=100" \
-                --remove-tags="${TARGET_TAG}" \
-                --quiet
-            else
-              gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
-                --project="${GCP_PROJECT_ID}" \
-                --region="${GCP_REGION}" \
-                --remove-tags="${TARGET_TAG}" \
-                --quiet || true
-            fi
-            exit 1
-          fi
-          if [ "${DEPLOY_ENV}" = "prod" ]; then
-            gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
-              --project="${GCP_PROJECT_ID}" \
-              --region="${GCP_REGION}" \
-              --to-latest \
-              --remove-tags=candidate \
-              --quiet
-            {
-              echo "### Cloud Run 운영(prod) 배포 완료"
-              echo "- 트래픽 100% 승격 완료 (환경: \`production\`, 이미지: \`${DEPLOY_IMAGE}\`)"
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            {
-              echo "### Cloud Run 개발 프리뷰(dev) 배포 완료 (외부 운영 트래픽 0%)"
-              echo "- 개발자 확인용 프리뷰 주소: ${TAGGED_URL}"
-              echo "- 외부 운영 트래픽은 직전 정상 리비전(\`${PREV_REV}\`)을 그대로 유지합니다."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
+            python3 deploy/onprem/acceptance_check.py --url "${TAGGED_URL}" --expected-env development
+          {
+            echo "### Cloud Run 개발 프리뷰(dev) 배포 완료 (외부 운영 트래픽 0%)"
+            echo "- 개발 프리뷰 주소: ${TAGGED_URL}"
+            echo "- 불변 이미지: \`${DEPLOY_IMAGE_DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start production Canary Step 1 (0% verification -> Canary split -> Auto-rollback on failure)
+        if: env.DEPLOY_ENV == 'prod'
+        run: |
+          CLIENT_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-client-api-key --project="${GCP_PROJECT_ID}")"
+          ADMIN_KEY="$(gcloud secrets versions access latest --secret=media-orchestrator-admin-api-key --project="${GCP_PROJECT_ID}")"
+          echo "::add-mask::${CLIENT_KEY}"
+          echo "::add-mask::${ADMIN_KEY}"
+          MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
+          MEDIA_ORCH_ACCEPTANCE_ADMIN_API_KEY="${ADMIN_KEY}" \
+          PYTHONPATH=".rollout-engine" \
+            python3 .rollout-engine/engine/canary_rollout.py \
+              --manifest deploy/rollout.json \
+              --project "${GCP_PROJECT_ID}" \
+              --region "${GCP_REGION}" \
+              --steps "${CANARY_STEPS}" \
+              start \
+              --image "${DEPLOY_IMAGE_DIGEST}" \
+              --soak-seconds "${SOAK_SECONDS}" | tee rollout-result.json
+          {
+            echo "### Cloud Run 카나리 1단계 개방 완료"
+            echo "- 불변 다이제스트: \`${DEPLOY_IMAGE_DIGEST}\`"
+            echo "- 목표 단계: \`${CANARY_STEPS}\` (다음 단계 승격은 \`rollout-control.yml\`의 \`advance\` 수동 실행)"
+            echo '```json'
+            cat rollout-result.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Safety cleanup rollback on workflow failure or cancellation (S11)
+        if: (failure() || cancelled()) && env.DEPLOY_ENV == 'prod' && env.DEPLOY_IMAGE_DIGEST != ''
+        run: |
+          PYTHONPATH=".rollout-engine" \
+            python3 .rollout-engine/engine/canary_rollout.py \
+              --manifest deploy/rollout.json \
+              --project "${GCP_PROJECT_ID}" \
+              --region "${GCP_REGION}" \
+              rollback || true
