@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 워크플로 파일이 수동 편집이나 의존성 변경 과정에서 러너 드리프트(ubuntu-latest), 액션 구버전 회귀,
 #   보안·비용 게이트 누락, 주간 리포트 스케줄 깨짐으로 퇴행하는 것을 L2 아키텍처 테스트 단계에서 즉시 차단한다.
@@ -38,18 +38,7 @@ EXPECTED_WORKFLOWS = {
     "weekly-copilot-review.yml",
 }
 
-PATCH_PINNED_ACTIONS = {
-    "actions/checkout",
-    "actions/setup-node",
-    "actions/upload-artifact",
-    "actions/download-artifact",
-    "actions/create-github-app-token",
-    "hashicorp/setup-terraform",
-    "gitleaks/gitleaks-action",
-    "aquasecurity/trivy-action",
-}
-_PATCH_SEMVER_OR_SHA_RE = re.compile(r"^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$")
-_EXPLICIT_VERSION_OR_SHA_RE = re.compile(r"^(?:v\d+(?:\.\d+\.\d+)?|[0-9a-f]{40})$")
+_IMMUTABLE_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -95,9 +84,7 @@ def test_all_expected_workflows_enforce_runner_timeout_concurrency_permissions_a
                 assert step_with.get("version"), f"{name}: astral-sh/setup-uv는 raw.githubusercontent.com 조회 장애를 막기 위해 version을 고정해야 합니다."
             assert "@" in uses, f"{name}: 액션 버전 참조 누락 ({uses})"
             action_name, ref = uses.rsplit("@", 1)
-            assert _EXPLICIT_VERSION_OR_SHA_RE.match(ref), f"{name}: 비결정적 참조 금지 ({uses})"
-            if action_name in PATCH_PINNED_ACTIONS:
-                assert _PATCH_SEMVER_OR_SHA_RE.match(ref), f"{name}: 핵심 액션은 정밀 패치 버전(@vX.Y.Z) 또는 40자 SHA로 고정해야 합니다 ({uses})"
+            assert _IMMUTABLE_SHA_RE.match(ref), f"{name}: 모든 외부 액션은 40자리 불변 커밋 SHA로 고정해야 합니다 ({uses})"
             seen_action_refs.setdefault(action_name, set()).add(ref)
 
     for action_name, refs in sorted(seen_action_refs.items()):
@@ -110,6 +97,10 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     cost_wf = _load_yaml(WORKFLOWS_DIR / "cost.yml")
     cost_on = cost_wf.get("on") or cost_wf.get(True) or {}
     assert {"workflow_dispatch", "pull_request", "push"}.issubset(set(cost_on.keys()))
+    cost_pr = cost_on.get("pull_request")
+    assert not (isinstance(cost_pr, dict) and cost_pr.get("paths")), (
+        "cost.yml pull_request 트리거에는 paths 필터를 두지 않아야 main 필수 상태 검사로 강제할 수 있습니다."
+    )
     for required in (
         "deploy/gcp/check_cost_guardrails.py",
         "INFRACOST_CLI_AUTHENTICATION_TOKEN",
@@ -135,7 +126,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "refs/heads/main",
         'exit-code: "1"',
         "format: cyclonedx",
-        "actions/attest-build-provenance@v4",
+        "actions/attest-build-provenance@",
         "--no-traffic",
         'TARGET_TAG="dev"',
         'TARGET_TAG="candidate"',
@@ -155,7 +146,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "schedule:",
         "scan-type: config",
         "npm audit --audit-level=high",
-        "github/codeql-action/upload-sarif@v4",
+        "github/codeql-action/upload-sarif@",
         "format: cyclonedx",
     ):
         assert required in sec_text, f"security.yml 필수 보안 게이트 누락: {required}"
@@ -165,8 +156,16 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     ci_on = ci_wf.get("on") or ci_wf.get(True) or {}
     ci_push_ignored = ((ci_on.get("push") or {}).get("branches-ignore") or [])
     assert "main" not in ci_push_ignored, "수동 배포 전환 후에도 main 푸시 시 ci.yml 검증은 계속 실행되어야 합니다."
-    for required in ("chore/weekly-*", "_staging/**"):
-        assert required in ci_text, f"ci.yml push 중복 방지 브랜치 제외 누락: {required}"
+    for required in (
+        "chore/weekly-*",
+        "_staging/**",
+        "uvx mypy==",
+        "actionlint",
+        "scripts/generate_verification_reports.py --check",
+        "scripts/generate_ops_report.py --check",
+        "scripts/weekly_copilot_review.py --check",
+    ):
+        assert required in ci_text, f"ci.yml 필수 게이트 누락: {required}"
 
     weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
     weekly_wf = _load_yaml(WORKFLOWS_DIR / "weekly-report.yml")
@@ -181,7 +180,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "--preserve-missing",
         "--check",
         "weekly-verification-reports",
-        "actions/create-github-app-token@v3.4.0",
+        "actions/create-github-app-token@",
         "PR_APP_CLIENT_ID",
         "PR_APP_PRIVATE_KEY",
         "scripts/create_verified_pr_commit.py",
@@ -203,7 +202,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "--preserve-missing",
         "--check",
         "weekly-ops-reports",
-        "actions/create-github-app-token@v3.4.0",
+        "actions/create-github-app-token@",
         "PR_APP_CLIENT_ID",
         "PR_APP_PRIVATE_KEY",
         "scripts/create_verified_pr_commit.py",
@@ -228,7 +227,7 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
         "COPILOT_GITHUB_TOKEN",
         "@github/copilot@1.0.125",
         "actions/download-artifact@",
-        "actions/create-github-app-token@v3.4.0",
+        "actions/create-github-app-token@",
         "PR_APP_CLIENT_ID",
         "PR_APP_PRIVATE_KEY",
         "scripts/weekly_copilot_review.py",

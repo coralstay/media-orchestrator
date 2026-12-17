@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-17'
 # ---
 name: ci
 
@@ -32,7 +32,7 @@ jobs:
     env:
       SOURCE_HEADER_SHA: e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Fetch pinned source-header tool (coralstay/source-header)
         run: |
@@ -46,9 +46,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.12.9"
           python-version: "3.14"
@@ -60,10 +60,22 @@ jobs:
       - name: Lint (Ruff + Bandit S rules)
         run: .venv/bin/ruff check contracts document-core platform gateway-fastapi worker-document tests deploy scripts
 
+      - name: Static Type Check (mypy 2.5.0 across all Python packages and scripts)
+        run: uvx mypy==2.5.0 --python-version 3.14 --ignore-missing-imports document-core/src contracts/src platform/src gateway-fastapi/src worker-document/src scripts
+
+      - name: Lint GitHub Actions workflows (actionlint v1.7.12, SHA-256 verified)
+        run: |
+          ACTIONLINT_SHA256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          TARBALL="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" -o "$TARBALL"
+          echo "${ACTIONLINT_SHA256}  ${TARBALL}" | sha256sum -c -
+          tar -xzf "$TARBALL" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+
       - name: L1-L4 Fast Test Pyramid (unit · arch/ArchUnit · slice · contract)
         run: .venv/bin/pytest -v -m "unit or arch or slice or contract"
 
-      - uses: hashicorp/setup-terraform@v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: "1.16.0"
           terraform_wrapper: false
@@ -80,9 +92,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -97,7 +109,7 @@ jobs:
 
       - name: Upload Frontend Vitest JSON report
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-vitest-report
           path: frontend/vitest-report.json
@@ -106,9 +118,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.12.9"
           python-version: "3.14"
@@ -128,18 +140,20 @@ jobs:
             --cov-report=json:ci-reports/coverage.json \
             --cov-fail-under=80
           .venv/bin/python scripts/generate_verification_reports.py --check
+          .venv/bin/python scripts/generate_ops_report.py --check
+          .venv/bin/python scripts/weekly_copilot_review.py --check
           .venv/bin/python scripts/generate_verification_reports.py \
             --ci-summary \
             --junit ci-reports/pytest-l1-l4.junit.xml \
             --coverage ci-reports/coverage.json \
             --step-summary "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-xml
           path: coverage.xml
 
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verification-reports-raw
           path: |
@@ -154,9 +168,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.12.9"
           python-version: "3.14"

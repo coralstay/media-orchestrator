@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 외부 RESTful HTTP/1.1·2·3 게이트웨이와 분리된 내부 시스템 간 고속·강타입 문서 처리 RPC 채널을
 #   gRPC over HTTP/2 공식 스펙, grpc.health.v1 표준 헬스 체크, Google AIP-193 상태 코드 매핑에 맞춰 제공한다.
@@ -22,13 +22,13 @@ import tempfile
 from collections.abc import Callable
 from concurrent import futures
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import grpc
 from google.protobuf.timestamp_pb2 import Timestamp
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
-from coralstay.document.v1 import document_engine_pb2 as pb2
+from coralstay.document.v1 import document_engine_pb2 as _pb2
 from coralstay.document.v1 import document_engine_pb2_grpc as pb2_grpc
 from document_core.ingestion.preflight import run_pdf_preflight
 from document_core.pipeline.orchestrator import DocumentPipeline
@@ -46,6 +46,8 @@ from media_contracts.document.v1 import (
     VlmBackend,
 )
 from media_platform.observability import get_logger
+
+pb2: Any = cast("Any", _pb2)
 
 __all__ = [
     "DOCUMENT_ENGINE_SERVICE_NAME",
@@ -141,9 +143,9 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
 
     def InspectPdf(  # noqa: N802
         self,
-        request: pb2.InspectPdfRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> pb2.InspectPdfResponse:
+    ) -> Any:
         """PDF 프레이밍·크기·위험 태그를 파싱 전 검사해 구조화 응답을 반환한다."""
         if not request.pdf_bytes:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "pdf_bytes는 비어 있을 수 없습니다.")
@@ -175,7 +177,7 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
                 dangerous_tags=list(preflight.dangerous_tags),
             )
 
-    def _build_processing_options(self, request: pb2.ProcessDocumentRequest) -> DocumentProcessingOptions:
+    def _build_processing_options(self, request: Any) -> DocumentProcessingOptions:
         """Protobuf 요청 메시지를 도메인 불변 DocumentProcessingOptions로 변환한다."""
         formats = tuple(
             _PROTO_TO_FORMAT[item] for item in request.output_formats if item in _PROTO_TO_FORMAT
@@ -190,7 +192,7 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
         )
 
     @staticmethod
-    def _build_process_response(output: Any) -> pb2.ProcessDocumentResponse:
+    def _build_process_response(output: Any) -> Any:
         """코어 파이프라인 정본 출력을 Protobuf 응답 메시지로 직렬화한다."""
         pmd_text = render_portable_markdown(output.document)
         pmd_report = validate_portable_markdown(pmd_text)
@@ -219,9 +221,9 @@ class DocumentEngineServicer(pb2_grpc.DocumentEngineServiceServicer):  # ---- 3
 
     def ProcessDocument(  # noqa: N802
         self,
-        request: pb2.ProcessDocumentRequest,
+        request: Any,
         context: grpc.ServicerContext,
-    ) -> pb2.ProcessDocumentResponse:
+    ) -> Any:
         """PDF 바이트를 문서 코어 파이프라인으로 처리해 포터블 마크다운 및 페이지 품질을 반환한다."""
         if not request.pdf_bytes:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "pdf_bytes는 비어 있을 수 없습니다.")

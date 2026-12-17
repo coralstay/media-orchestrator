@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 name: sonar
 
@@ -45,11 +45,11 @@ jobs:
         ports:
           - "9000:9000"
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.12.9"
           python-version: "3.14"
@@ -69,7 +69,8 @@ jobs:
         run: |
           READY=0
           for _ in $(seq 1 48); do
-            if curl -sf http://127.0.0.1:9000/api/system/status | grep -q '"status":"UP"'; then
+            STATUS_JSON="$(curl -sf http://127.0.0.1:9000/api/system/status || true)"
+            if grep -q '"status":"UP"' <<< "${STATUS_JSON}"; then
               READY=1
               break
             fi

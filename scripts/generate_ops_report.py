@@ -92,7 +92,8 @@ def inspect_tls_certificate(hostname: str, *, port: int = 443, now_utc: datetime
     not_after_raw = str((cert or {}).get("notAfter") or "")
     not_after = datetime.strptime(not_after_raw, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
     days_remaining = int((not_after - now).total_seconds() // 86400)
-    issuer_items = [f"{k}={v}" for rdn in ((cert or {}).get("issuer") or ()) for k, v in rdn]
+    issuer_raw: Any = (cert or {}).get("issuer") or ()
+    issuer_items = [f"{k}={v}" for rdn in issuer_raw for k, v in rdn]
     return {
         "hostname": hostname,
         "tls_version": tls_version,

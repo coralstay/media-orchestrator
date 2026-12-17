@@ -760,7 +760,7 @@ def generate_all(
     """사용 가능한 모든 검증 도구를 실행해 원시 파일·요약 JSON·마크다운 리포트를 생성한다."""
     raw_dir = out_dir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
-    collectors = [
+    collectors: list[Any] = [
         lambda: collect_pytest_and_coverage(raw_dir),
         lambda: [collect_mutation(raw_dir)],
         lambda: [collect_ruff(raw_dir)],
