@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 # [왜] A안 공용 게이트웨이의 진입점을 create_app() 팩토리로 구성해 RFC 9457 Problem Details 전역 예외 처리,
 #   RFC 9111 리소스별 캐시 제어, RFC 9114 HTTP/3 Alt-Svc 광고, 보안 응답 헤더를 일관 적용한다.
@@ -47,7 +47,8 @@ from gateway_fastapi.task_dispatcher import (
     TaskDispatcherPort,
 )
 from media_platform.db.repository import DocumentJobRepository, create_db_engine, create_session_factory
-from media_platform.features import is_production_environment, resolve_capabilities
+from media_platform.feature_flags import DiagnosticsInput
+from media_platform.features import get_feature_engine, is_production_environment, resolve_capabilities
 from media_platform.observability import (
     configure_logging,
     get_logger,
@@ -308,13 +309,21 @@ def _register_system_routes(app: FastAPI, container: GatewayContainer) -> None:
         principal = enforce_feature(request, container.settings, "dev_diagnostics_panel")
         role = "developer" if principal == "anonymous-dev" else principal.split(":", 1)[0]
         snapshot = resolve_capabilities(container.settings, principal=principal, role=role)
-        return {
-            "environment": container.settings.environment,
-            "principal": principal,
-            "dispatch_mode": container.settings.dispatch_mode.value,
-            "storage_backend": container.settings.storage_backend.value,
-            "enabled_features": sorted(k for k, v in snapshot.features.items() if v),
-        }
+        engine = get_feature_engine(container.settings)
+        strategy = engine.diagnostics_strategy_router().resolve(
+            engine.build_context(principal=principal, role=role),
+        )
+        return strategy.build_payload(
+            DiagnosticsInput(
+                environment=container.settings.environment,
+                principal=principal,
+                dispatch_mode=container.settings.dispatch_mode.value,
+                storage_backend=container.settings.storage_backend.value,
+                enabled_features=tuple(sorted(k for k, v in snapshot.features.items() if v)),
+                release_flags=snapshot.release_flags,
+                provider_name=engine.provider.get_metadata().name,
+            )
+        )
 
     @app.get("/healthz", tags=["ops"], summary="프로세스 생존 확인(Liveness)")
     @app.get("/v1/health", tags=["ops"], summary="외부·클라우드 로드밸런서 공용 생존 확인(Liveness)")
