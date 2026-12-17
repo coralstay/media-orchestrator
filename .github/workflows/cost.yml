@@ -5,19 +5,14 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 name: cost
 
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - "deploy/gcp/**"
-      - "infracost.yml"
-      - "infracost-usage.yml"
-      - "scripts/cost_guard.py"
-      - ".github/workflows/cost.yml"
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -41,7 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run offline static Terraform cost guardrail check (always enforced)
         run: |
@@ -89,7 +84,7 @@ jobs:
           infracost inspect --json --no-color > "$RUNNER_TEMP/infracost.json"
           infracost inspect --group-by resource --json --no-color > "$RUNNER_TEMP/infracost-resources.json"
 
-      - uses: infracost/actions/setup@v5
+      - uses: infracost/actions/setup@57439dfedd082925ec2ea437469312b772518f17 # v5
         if: steps.auth.outputs.mode == 'v1'
         with:
           api-key: ${{ secrets.INFRACOST_API_KEY }}

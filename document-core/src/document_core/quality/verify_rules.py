@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # upstream: coralstay/doctree@dd5ffdc
 # ---
 # [왜] 문서 처리 결과의 원본 앵커 보존·읽기 순서·반복 환각·코드·표·수식·도해 무결성을 자동 계측하기 위해
@@ -271,9 +271,17 @@ def split_page_parts(md: str, *, default_lang: str = "python") -> ParsedPagePart
         inlines.append(match.group(0))
         return f"@@INLINECODE{len(inlines) - 1}@@"
 
+    def _extract_math_block(match: re.Match[str]) -> str:
+        parts.formulas.append(match.group(1).strip())
+        return "\n"
+
+    def _extract_math_inline(match: re.Match[str]) -> str:
+        parts.formulas.append(match.group(1).strip())
+        return " "
+
     body = _INLINE_CODE_RE.sub(_mask_inline, body)
-    body = _MATH_BLOCK_RE.sub(lambda m: (parts.formulas.append(m.group(1).strip()), "\n")[1], body)
-    body = _MATH_INLINE_RE.sub(lambda m: (parts.formulas.append(m.group(1).strip()), " ")[1], body)
+    body = _MATH_BLOCK_RE.sub(_extract_math_block, body)
+    body = _MATH_INLINE_RE.sub(_extract_math_inline, body)
     for inline_index, inline_token in enumerate(inlines):
         body = body.replace(f"@@INLINECODE{inline_index}@@", inline_token)
     parts.text = re.sub(r"\n{3,}", "\n\n", body).strip()

@@ -52,7 +52,7 @@ def _extract_cloud_run_summary(raw_service: dict[str, Any]) -> dict[str, Any]:
     tpl_ann = (spec_tpl.get("metadata") or {}).get("annotations") or {}
     status = raw_service.get("status") or {}
     conditions = status.get("conditions") or []
-    ready_cond = next((c for c in conditions if c.get("type") == "Ready"), {})
+    ready_cond: dict[str, Any] = next((c for c in conditions if c.get("type") == "Ready"), {})
 
     min_scale = int(str(tpl_ann.get("autoscaling.knative.dev/minScale") or "0"))
     max_scale = int(str(tpl_ann.get("autoscaling.knative.dev/maxScale") or "0"))

@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] A안 공용 게이트웨이의 진입점을 create_app() 팩토리로 구성해 RFC 9457 Problem Details 전역 예외 처리,
 #   RFC 9111 리소스별 캐시 제어, RFC 9114 HTTP/3 Alt-Svc 광고, 보안 응답 헤더를 일관 적용한다.
@@ -20,7 +20,7 @@ import re
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, HTTPException, Request, Response, status
@@ -322,23 +322,24 @@ def _register_system_routes(app: FastAPI, container: GatewayContainer) -> None:
         return {"status": "ok"}
 
     readyz_lock = threading.Lock()
-    readyz_cache: dict[str, object] = {"expires": 0.0, "payload": None}
+    readyz_expires = 0.0
+    readyz_payload: dict[str, object] | None = None
 
     @app.get("/readyz", tags=["ops"], summary="데이터베이스·스토리지 준비 상태 확인(Readiness)")
     def readyz(response: Response) -> dict[str, object]:
+        nonlocal readyz_expires, readyz_payload
         now = time.monotonic()
         with readyz_lock:
-            cached_payload = readyz_cache["payload"]
-            if cached_payload is not None and now < float(readyz_cache["expires"]):
-                return dict(cached_payload)  # type: ignore[arg-type]
+            if readyz_payload is not None and now < readyz_expires:
+                return dict(readyz_payload)
         db_ok = container.repo.healthcheck()
         storage_ok = container.storage.healthcheck()
         ready = db_ok and storage_ok
         payload: dict[str, object] = {"ready": ready, "database": db_ok, "storage": storage_ok}
         if ready:
             with readyz_lock:
-                readyz_cache["payload"] = payload
-                readyz_cache["expires"] = now + _READYZ_CACHE_TTL_SECONDS
+                readyz_payload = payload
+                readyz_expires = now + _READYZ_CACHE_TTL_SECONDS
         else:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return payload
@@ -351,7 +352,7 @@ def _register_system_routes(app: FastAPI, container: GatewayContainer) -> None:
         return Response(content=body, media_type=content_type)
 
 
-def _build_lifespan(container: GatewayContainer) -> Callable[[FastAPI], AsyncIterator[None]]:
+def _build_lifespan(container: GatewayContainer) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """SIGTERM 우아한 종료 시 DB 커넥션 풀을 안전히 정리하는 FastAPI lifespan 컨텍스트."""
     log = get_logger("gateway.lifecycle")
 
