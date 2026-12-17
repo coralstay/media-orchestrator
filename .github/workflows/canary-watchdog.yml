@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 7c52f32338827f6ec69d2a3a699cdcc13d7485d0
+          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (OIDC)
