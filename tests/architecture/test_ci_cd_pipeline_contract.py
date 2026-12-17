@@ -30,6 +30,8 @@ DEPENDABOT_PATH = REPO_ROOT / ".github" / "dependabot.yml"
 EXPECTED_WORKFLOWS = {
     "ci.yml",
     "deploy.yml",
+    "rollout-control.yml",
+    "canary-watchdog.yml",
     "security.yml",
     "cost.yml",
     "sonar.yml",
@@ -92,6 +94,38 @@ def test_all_expected_workflows_enforce_runner_timeout_concurrency_permissions_a
 
 
 @pytest.mark.arch
+def test_canary_rollout_and_terraform_traffic_contract() -> None:
+    """카나리·롤아웃 3분할 워크플로·매니페스트(S13/S14)·Terraform traffic 보호(S12) 계약을 검증한다."""
+    rollout_ctrl_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
+    rollout_ctrl_wf = _load_yaml(WORKFLOWS_DIR / "rollout-control.yml")
+    assert "push" not in (rollout_ctrl_wf.get("on") or rollout_ctrl_wf.get(True) or {})
+    for required in (
+        "coralstay/canary-rollout-lab",
+        "deploy/rollout.json",
+        "advance",
+        "promote",
+        "rollback",
+        "rollout-media-orchestrator",
+    ):
+        assert required in rollout_ctrl_text, f"rollout-control.yml 필수 제어 항목 누락: {required}"
+
+    watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
+    for required in ("*/30 * * * *", "coralstay/canary-rollout-lab", "deploy/rollout.json", "observe"):
+        assert required in watchdog_text, f"canary-watchdog.yml 필수 감시 항목 누락: {required}"
+
+    tf_text = (REPO_ROOT / "deploy" / "gcp" / "main.tf").read_text(encoding="utf-8")
+    assert "ignore_changes = [template[0].containers[0].image, scaling, traffic]" in tf_text
+    assert "roles/monitoring.viewer" in tf_text
+
+    rollout_manifest = yaml.safe_load((REPO_ROOT / "deploy" / "rollout.json").read_text(encoding="utf-8"))
+    assert rollout_manifest["require_immutable_digest"] is True
+    assert rollout_manifest["default_steps"] == [1, 5, 25, 50]
+    for tier in rollout_manifest["tiers"]:
+        for probe in tier["probes"]:
+            assert probe["method"] in {"GET", "HEAD"}, f"쓰기 합성 프로브 금지(S13): {probe}"
+
+
+@pytest.mark.arch
 def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
     cost_wf = _load_yaml(WORKFLOWS_DIR / "cost.yml")
@@ -123,20 +157,19 @@ def test_cost_deploy_security_and_weekly_report_invariants() -> None:
     assert "ci" in (deploy_needs if isinstance(deploy_needs, list) else [deploy_needs])
     for required in (
         "deploy_env:",
+        "canary_steps:",
         "refs/heads/main",
         'exit-code: "1"',
         "format: cyclonedx",
         "actions/attest-build-provenance@",
         "--no-traffic",
-        'TARGET_TAG="dev"',
-        'TARGET_TAG="candidate"',
-        "MEDIA_ORCH_ENVIRONMENT=",
-        "--remove-tags=candidate",
-        "--to-latest",
-        "--to-revisions=",
+        "DEPLOY_IMAGE_DIGEST",
+        "coralstay/canary-rollout-lab",
+        "deploy/rollout.json",
         "deploy/onprem/acceptance_check.py",
+        "if: (failure() || cancelled())",
     ):
-        assert required in deploy_text, f"deploy.yml 필수 배포·보안·롤백 가드 누락: {required}"
+        assert required in deploy_text, f"deploy.yml 필수 배포·보안·카나리·롤백 가드 누락: {required}"
 
     dockerfile_text = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "ghcr.io/astral-sh/uv:0.12.9" in dockerfile_text, "Dockerfile의 uv 버전은 CI 워크플로(0.12.9)와 일치해야 합니다."

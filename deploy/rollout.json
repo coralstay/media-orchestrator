@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "app_name": "media-orchestrator",
+  "project_id": "media-orchestrator-coralstay",
+  "region": "asia-northeast3",
+  "default_steps": [1, 5, 25, 50],
+  "require_immutable_digest": true,
+  "soak_seconds": 120,
+  "poll_interval_seconds": 30,
+  "thresholds": {
+    "min_canary_requests": 15,
+    "min_baseline_requests": 10,
+    "max_error_rate": 0.02,
+    "max_error_rate_delta": 0.015,
+    "hard_abort_error_rate": 0.25,
+    "max_p95_ms": 3000.0,
+    "max_p95_ratio_vs_baseline": 2.0,
+    "min_regression_p95_ms": 250.0,
+    "max_instance_crashes": 0,
+    "max_synthetic_failures": 0,
+    "max_canary_age_hours": 24.0
+  },
+  "tiers": [
+    {
+      "name": "gateway",
+      "service": "media-orchestrator-gateway",
+      "ingress": "all",
+      "session_affinity": true,
+      "warmup_requests": 3,
+      "synthetic_probe_rounds": 5,
+      "probes": [
+        {
+          "path": "/v1/health",
+          "method": "GET",
+          "expected_status": 200,
+          "timeout_seconds": 45
+        },
+        {
+          "path": "/readyz",
+          "method": "GET",
+          "expected_status": 200,
+          "timeout_seconds": 45
+        },
+        {
+          "path": "/v1/capabilities",
+          "method": "GET",
+          "expected_status": 200,
+          "timeout_seconds": 45
+        }
+      ],
+      "acceptance_command": [
+        "python3",
+        "deploy/onprem/acceptance_check.py",
+        "--url",
+        "{url}",
+        "--expected-env",
+        "production"
+      ],
+      "extra_env_vars": {
+        "MEDIA_ORCH_ENVIRONMENT": "production"
+      }
+    }
+  ]
+}

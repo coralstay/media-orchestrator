@@ -11,7 +11,7 @@ PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help hooks lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check ops-report ops-report-check deploy-status branch-protection-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
+.PHONY: help hooks lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check ops-report ops-report-check deploy-status rollout-status rollout-advance rollout-rollback branch-protection-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -89,6 +89,15 @@ ops-report-check: ## 커밋된 주간 운영 리포트 원시 JSON SHA-256과 OP
 
 deploy-status: ## 실시간 Cloud Run·Cloud Storage 배포 상태 및 고아 과금 자원 0건 점검
 	python3 scripts/check_deploy_status.py
+
+rollout-status: ## Cloud Run 카나리·롤아웃 현재 트래픽 분할 및 다음 단계 조회 (canary-rollout-lab 연동)
+	PYTHONPATH="../canary-rollout-lab" python3 ../canary-rollout-lab/engine/canary_rollout.py --manifest deploy/rollout.json status
+
+rollout-advance: ## 사람 승인 후 카나리 다음 단계(1->5->25->50->100%) 1단계 전진
+	PYTHONPATH="../canary-rollout-lab" python3 ../canary-rollout-lab/engine/canary_rollout.py --manifest deploy/rollout.json advance
+
+rollout-rollback: ## 카나리 중단(stable=100) 또는 승격 후 10초 비상 수동 롤백(prev-stable=100)
+	PYTHONPATH="../canary-rollout-lab" python3 ../canary-rollout-lab/engine/canary_rollout.py --manifest deploy/rollout.json rollback
 
 branch-protection-check: ## GitHub main 브랜치 보호 정책(필수 검사 9종·enforce_admins·서명) 드리프트 점검
 	python3 scripts/check_branch_protection.py

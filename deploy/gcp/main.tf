@@ -102,6 +102,12 @@ resource "google_project_iam_member" "deployer_run_admin" {
   member  = "serviceAccount:${google_service_account.deployer.email}"
 }
 
+resource "google_project_iam_member" "deployer_monitoring_viewer" {
+  project = var.project_id
+  role    = "roles/monitoring.viewer"
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
 resource "google_service_account_iam_member" "deployer_act_as_runtime" {
   service_account_id = google_service_account.runtime.name
   role               = "roles/iam.serviceAccountUser"
@@ -372,9 +378,9 @@ resource "google_cloud_run_v2_service" "gateway" {
     }
   }
 
-  # GitHub Actions CI/CD가 배포한 최신 불변 이미지 태그와 gcloud 서비스 메타 scaling 필드가 terraform apply 시 덮어쓰이지 않도록 보호한다.
+  # GitHub Actions CI/CD 카나리·롤아웃 트래픽 분할(S12), 불변 이미지 다이제스트, scaling 메타가 terraform apply 시 덮어쓰이지 않도록 보호한다.
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling]
+    ignore_changes = [template[0].containers[0].image, scaling, traffic]
   }
 
   depends_on = [
