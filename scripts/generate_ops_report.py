@@ -6,7 +6,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 코드·빌드 검증(docs/reports/)만으로는 실운영 중인 Cloud Run 서비스의 가용성, TLS 인증서 만료 임박, 서울 리전 실시간 단가 변동, 의존성 취약점, 미병합 주간 풀 리퀘스트 적체를 추적할 수 없으므로 매주 기계 실측 운영 리포트를 파일로 남긴다.
 # [동작] 라이브 HTTP/TLS 프로브, scripts/live_pricing.py --json, 프론트엔드·백엔드 의존성 공급망, 주간 Git·GitHub 활동 4종 원시 JSON을 docs/ops-reports/raw/에 저장하고 SHA-256 해시와 1:1 대조되는 OPS_REPORT.md를 생성·검증한다.
@@ -37,6 +37,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LICENSE = "AGPL-3.0-only"
 DEFAULT_REPOSITORY = "coralstay/media-orchestrator"
 DEFAULT_SERVICE_URL = "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app"
+GENERATOR_PROGRAM_PATH = "scripts/generate_ops_report.py"
+GENERATOR_WORKFLOW_PATH = ".github/workflows/weekly-ops-report.yml"
+GENERATOR_COMMAND = "python3 scripts/generate_ops_report.py --preserve-missing"
+VERIFY_COMMAND = "python3 scripts/generate_ops_report.py --check"
+CHECK_COLLECTOR_PROGRAMS: dict[str, str] = {
+    "live_probe": "scripts/generate_ops_report.py (Python urllib.request + ssl)",
+    "live_pricing": "scripts/live_pricing.py (Google Cloud Billing Catalog API)",
+    "supply_chain": "scripts/generate_ops_report.py + npm audit --json",
+    "ops_activity": "scripts/generate_ops_report.py + git + GitHub REST API",
+}
 TLS_WARN_DAYS = 14
 REQUEST_TIMEOUT_SECONDS = 15
 EXPECTED_DEPENDABOT_ECOSYSTEMS = 5
@@ -464,11 +474,49 @@ def _format_check_metric(check_id: str, m: dict[str, Any]) -> str:
     return json.dumps(m, ensure_ascii=False)
 
 
+def build_generator_metadata(
+    *,
+    script_path: Path | None = None,
+    environ: dict[str, str] | os._Environ[str] | None = None,
+) -> dict[str, Any]:
+    """리포트 생성 프로그램·런타임·실행 워크플로·스크립트 SHA-256 출처 메타데이터를 구성한다."""
+    env = environ if environ is not None else os.environ
+    resolved_script = (script_path or Path(__file__)).resolve()
+    if env.get("GITHUB_ACTIONS") == "true":
+        workflow_name = env.get("GITHUB_WORKFLOW") or "Weekly Service Operations Report"
+        event_name = env.get("GITHUB_EVENT_NAME") or "unknown"
+        run_id = env.get("GITHUB_RUN_ID") or "unknown"
+        trigger = f"GitHub Actions ({workflow_name}, event={event_name}, run_id={run_id})"
+    else:
+        trigger = "로컬 CLI 직접 실행"
+    return {
+        "program": GENERATOR_PROGRAM_PATH,
+        "program_sha256": sha256_file(resolved_script),
+        "runtime": f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        "workflow": GENERATOR_WORKFLOW_PATH,
+        "trigger": trigger,
+        "command": GENERATOR_COMMAND,
+        "verify_command": VERIFY_COMMAND,
+        "collectors": dict(CHECK_COLLECTOR_PROGRAMS),
+    }
+
+
 def render_ops_markdown(summary: dict[str, Any]) -> str:
     """summary.json으로부터 1:1 결정적 마크다운 운영 리포트를 렌더링한다."""
     created_date = str(summary["generated_at_utc"])[:10]
+    gen = summary.get("generator") or {}
+    program = str(gen.get("program") or GENERATOR_PROGRAM_PATH)
+    program_sha = str(gen.get("program_sha256") or "")
+    runtime = str(gen.get("runtime") or "Python 3")
+    workflow = str(gen.get("workflow") or GENERATOR_WORKFLOW_PATH)
+    trigger = str(gen.get("trigger") or "미기록")
+    command = str(gen.get("command") or GENERATOR_COMMAND)
+    verify_cmd = str(gen.get("verify_command") or VERIFY_COMMAND)
+    collectors_map = gen.get("collectors") or CHECK_COLLECTOR_PROGRAMS
+    program_detail = f"{runtime}, 스크립트 `SHA-256` `{program_sha[:16]}...`" if program_sha else runtime
     rows = [
         f"| **{item['title']}** | `{item['status']}` | `{item['source']}` | "
+        f"`{item.get('collector_program') or collectors_map.get(item['id']) or program}` | "
         f"{_format_check_metric(item['id'], item['metrics'])} | "
         f"[`{Path(item['raw_file']).name}`](./raw/{Path(item['raw_file']).name}) | `{item['sha256'][:16]}...` |"
         for item in summary["checks"]
@@ -487,22 +535,26 @@ def render_ops_markdown(summary: dict[str, Any]) -> str:
             "",
             f"# 주간 서비스 운영 기계 실측 리포트 (`{summary['repository']}`)",
             "",
-            "> 이 문서는 수작업 전사 없이 [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)가 라이브 엔드포인트·`TLS` 인증서·실시간 서울 리전 단가·의존성 공급망·저장소 활동을 직접 수집한 **원시 JSON(`docs/ops-reports/raw/`)만 파싱해 자동 생성**했습니다.",
+            f"> 이 문서는 수작업 전사 없이 [`{program}`](../../{program})가 라이브 엔드포인트·`TLS` 인증서·실시간 서울 리전 단가·의존성 공급망·저장소 활동을 직접 수집한 **원시 JSON(`docs/ops-reports/raw/`)만 파싱해 자동 생성**했습니다.",
             "",
+            f"- **리포트 생성 프로그램**: [`{program}`](../../{program}) ({program_detail})",
+            f"- **자동 실행 워크플로**: [`{workflow}`](../../{workflow}) (`{trigger}`)",
+            f"- **생성 실행 명령**: `{command}`",
+            f"- **무결성 검증 명령**: `{verify_cmd}`",
             f"- **기준 커밋 (`HEAD`)**: `{summary['git_commit_sha']}`",
             f"- **생성 시각 (협정 세계시)**: `{summary['generated_at_utc']}`",
             f"- **대상 서비스 주소**: `{summary['service_url']}`",
             f"- **전체 판정**: **`{summary['overall_status']}`** (`{summary['passed_checks']}/{summary['total_checks']}` 정상)",
-            "- **무결성 검증 명령**: `python3 scripts/generate_ops_report.py --check`",
             "",
             "## 1. 서비스 운영 4대 실측 요약",
             "",
-            "| 운영 점검 영역 | 판정 | 수집 출처 | 기계 추출 실측 수치 | 원시 JSON | `SHA-256` (앞 16자리) |",
-            "| :--- | :---: | :---: | :--- | :--- | :--- |",
+            "| 운영 점검 영역 | 판정 | 수집 출처 | 수집 프로그램 | 기계 추출 실측 수치 | 원시 JSON | `SHA-256` (앞 16자리) |",
+            "| :--- | :---: | :---: | :--- | :--- | :--- | :--- |",
             *rows,
             "",
-            "## 2. 운영 경계 및 참고",
+            "## 2. 리포트 생성 프로그램 및 운영 경계",
             "",
+            f"- 이 리포트는 [`{program}`](../../{program})가 [`scripts/live_pricing.py`](../../scripts/live_pricing.py)·`npm audit`·`git`·`GitHub REST API`·`Python urllib.request/ssl` 결과를 원시 JSON(`docs/ops-reports/raw/`)으로 저장한 뒤 1:1 결정적으로 렌더링했습니다.",
             "- 실시간 분 단위 장애 경보와 실제 청구서 정산(부가세·변동 트래픽)은 `Google Cloud Monitoring` 및 `Google Cloud Billing` 콘솔이 정본입니다.",
             "- 코드·테스트·보안 정적 실측은 [`docs/reports/VERIFICATION_REPORT.md`](../reports/VERIFICATION_REPORT.md), 주간 증분 코드 리뷰는 [`docs/reviews/LATEST.md`](../reviews/LATEST.md)에서 확인할 수 있습니다.",
             "",
@@ -543,6 +595,7 @@ def _load_preserved_check(out_dir: Path, check_id: str, *, repo_root: Path) -> d
         if raw_path.is_file() and sha256_file(raw_path) == item.get("sha256"):
             copied = dict(item)
             copied["source"] = "preserved"
+            copied.setdefault("collector_program", CHECK_COLLECTOR_PROGRAMS.get(check_id, GENERATOR_PROGRAM_PATH))
             return copied
     return None
 
@@ -568,6 +621,7 @@ def _run_or_preserve(
             "title": title,
             "status": status,
             "source": "live",
+            "collector_program": CHECK_COLLECTOR_PROGRAMS.get(check_id, GENERATOR_PROGRAM_PATH),
             "raw_file": raw_path.relative_to(repo_root).as_posix(),
             "sha256": sha256_file(raw_path),
             "metrics": metrics,
@@ -662,6 +716,7 @@ def main(argv: list[str] | None = None) -> int:
         "service_url": args.service_url.rstrip("/"),
         "git_commit_sha": git_sha,
         "generated_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generator": build_generator_metadata(),
         "overall_status": overall,
         "passed_checks": sum(1 for s in statuses if s == "PASS"),
         "total_checks": len(checks),

@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 서비스 운영 기계 리포트 생성기가 TLS 만료 경보, 엔드포인트 실패 판정, 단가 예산 초과, 공급망 취약점 차단, 원시 파일 및 마크다운 수동 변조 감지를 오프라인에서 정확히 수행하는지 보증한다.
 # [동작] 모의 프로브·단가·공급망·활동 페이로드로 평가 함수와 verify_existing() 변조 차단 및 --preserve-missing 보존 동작을 검증한다.
@@ -156,3 +156,67 @@ def test_render_verify_and_tamper_detection_and_preserve(tmp_path: Path) -> None
     md_path.write_text(render_ops_markdown(summary), encoding="utf-8")
     raw_probe.write_text('{"ok": false}\n', encoding="utf-8")
     assert verify_existing(out_dir, repo_root=tmp_path) == 1
+
+
+@pytest.mark.unit
+def test_generator_metadata_and_markdown_provenance() -> None:
+    from scripts.generate_ops_report import (
+        build_generator_metadata,
+        render_ops_markdown,
+    )
+
+    local_meta = build_generator_metadata(environ={})
+    assert local_meta["program"] == "scripts/generate_ops_report.py"
+    assert local_meta["workflow"] == ".github/workflows/weekly-ops-report.yml"
+    assert len(local_meta["program_sha256"]) == 64
+    assert local_meta["trigger"] == "로컬 CLI 직접 실행"
+
+    ci_meta = build_generator_metadata(
+        environ={
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_WORKFLOW": "Weekly Service Operations Report",
+            "GITHUB_EVENT_NAME": "schedule",
+            "GITHUB_RUN_ID": "99999",
+        }
+    )
+    assert "GitHub Actions" in ci_meta["trigger"]
+    assert "run_id=99999" in ci_meta["trigger"]
+
+    rendered = render_ops_markdown(
+        {
+            "schema_version": 1,
+            "repository": "coralstay/media-orchestrator",
+            "license": "AGPL-3.0-only",
+            "service_url": "https://example.run.app",
+            "git_commit_sha": "c" * 40,
+            "generated_at_utc": "2026-12-17T09:40:00Z",
+            "generator": ci_meta,
+            "overall_status": "PASS",
+            "passed_checks": 1,
+            "total_checks": 1,
+            "checks": [
+                {
+                    "id": "live_pricing",
+                    "title": "서울 리전 실시간 단가 · 문서당 단위 원가",
+                    "status": "PASS",
+                    "source": "live",
+                    "collector_program": ci_meta["collectors"]["live_pricing"],
+                    "raw_file": "docs/ops-reports/raw/live-pricing.json",
+                    "sha256": "d" * 64,
+                    "metrics": {
+                        "region": "asia-northeast3",
+                        "sku_count": 9,
+                        "monthly_documents": 5000,
+                        "monthly_total_usd": 1.29,
+                        "marginal_cost_per_10k_documents_usd": 2.26,
+                        "budget_usd": 10.0,
+                    },
+                }
+            ],
+        }
+    )
+    assert "**리포트 생성 프로그램**: [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)" in rendered
+    assert ci_meta["program_sha256"][:16] in rendered
+    assert ".github/workflows/weekly-ops-report.yml" in rendered
+    assert "| 수집 프로그램 |" in rendered
+    assert "scripts/live_pricing.py (Google Cloud Billing Catalog API)" in rendered
