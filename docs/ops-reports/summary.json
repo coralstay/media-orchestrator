@@ -1,22 +1,24 @@
 {
   "checks": [
     {
+      "collector_program": "scripts/generate_ops_report.py (Python urllib.request + ssl)",
       "id": "live_probe",
       "metrics": {
         "endpoints_passed": 4,
         "endpoints_total": 4,
         "hsts_present": true,
-        "max_latency_ms": 388.8,
-        "tls_days_remaining": 67,
+        "max_latency_ms": 8971.0,
+        "tls_days_remaining": 66,
         "tls_version": "TLSv1.3"
       },
       "raw_file": "docs/ops-reports/raw/live-probe.json",
-      "sha256": "a55e1193778fe93ed1024af0c5833c6d4da86165b8dd3a6abc8dd11f73c2055d",
+      "sha256": "950bb004ba98857ef4323eafa347b5d88f62e4ee5698733a824244a75451af3c",
       "source": "live",
       "status": "PASS",
       "title": "라이브 가용성 · TLS 만료 · 보안 헤더"
     },
     {
+      "collector_program": "scripts/live_pricing.py (Google Cloud Billing Catalog API)",
       "id": "live_pricing",
       "metrics": {
         "budget_usd": 10.0,
@@ -28,12 +30,13 @@
         "sku_count": 9
       },
       "raw_file": "docs/ops-reports/raw/live-pricing.json",
-      "sha256": "3ff869bfcc2de88ac30ab017f2e81c9eb59f729a9bcaf843f0509421fada66ca",
+      "sha256": "b594a31c9761c42fd0fce6e1c6c61964e1c33aff4d76d789a10cbdfb8c12daf0",
       "source": "live",
       "status": "PASS",
       "title": "서울 리전 실시간 단가 · 문서당 단위 원가"
     },
     {
+      "collector_program": "scripts/generate_ops_report.py + npm audit --json",
       "id": "supply_chain",
       "metrics": {
         "dependabot_ecosystems": 5,
@@ -44,30 +47,46 @@
         "python_locked_packages": 96
       },
       "raw_file": "docs/ops-reports/raw/supply-chain.json",
-      "sha256": "8618cfa816b613062337d66d513433daa16d349659136ea64ba20088b6ff31a8",
+      "sha256": "3c2841e71068e7e761affcc8364a884fabccc49ccf592c96ed9161baceecdc06",
       "source": "live",
       "status": "PASS",
       "title": "의존성 잠금 · 공급망 취약점 · Dependabot"
     },
     {
+      "collector_program": "scripts/generate_ops_report.py + git + GitHub REST API",
       "id": "ops_activity",
       "metrics": {
-        "commits_last_30d": 41,
-        "commits_last_7d": 39,
+        "commits_last_30d": 44,
+        "commits_last_7d": 42,
         "open_weekly_prs_count": 0,
         "recent_runs_success_rate": 95.0,
         "remote_collected": true,
         "weekly_review_files_count": 1
       },
       "raw_file": "docs/ops-reports/raw/ops-activity.json",
-      "sha256": "dddd9a588ad3626809f08a56556e7dd397061f2a3b9058f4730b00b2ee0afc9c",
+      "sha256": "d3787e9d06039bb939c6a0478b3c3de6a2c7f3e96c4bc9047ef2245bb4be0179",
       "source": "live",
       "status": "PASS",
       "title": "주간 커밋 · 리뷰 · 자동화 풀 리퀘스트 현황"
     }
   ],
-  "generated_at_utc": "2026-12-17T05:29:25Z",
-  "git_commit_sha": "464e0ba8331aee548fed1bfb6f04e86e6dfb6d5e",
+  "generated_at_utc": "2026-12-17T10:11:17Z",
+  "generator": {
+    "collectors": {
+      "live_pricing": "scripts/live_pricing.py (Google Cloud Billing Catalog API)",
+      "live_probe": "scripts/generate_ops_report.py (Python urllib.request + ssl)",
+      "ops_activity": "scripts/generate_ops_report.py + git + GitHub REST API",
+      "supply_chain": "scripts/generate_ops_report.py + npm audit --json"
+    },
+    "command": "python3 scripts/generate_ops_report.py --preserve-missing",
+    "program": "scripts/generate_ops_report.py",
+    "program_sha256": "09a48f649440aba6f7d8a0371b52cb13a7acf53eab4109d30a55bf06be218565",
+    "runtime": "Python 3.12.3",
+    "trigger": "GitHub Actions (weekly-ops-report, event=workflow_dispatch, run_id=50028526709)",
+    "verify_command": "python3 scripts/generate_ops_report.py --check",
+    "workflow": ".github/workflows/weekly-ops-report.yml"
+  },
+  "git_commit_sha": "2bd3624586036cd37f46f9e87afa830df74e8356",
   "license": "AGPL-3.0-only",
   "overall_status": "PASS",
   "passed_checks": 4,

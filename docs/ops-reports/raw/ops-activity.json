@@ -1,8 +1,8 @@
 {
-  "collected_at_utc": "2026-12-17T05:29:25Z",
-  "commits_last_30d": 41,
-  "commits_last_7d": 39,
-  "head_commit": "464e0ba8331aee548fed1bfb6f04e86e6dfb6d5e",
+  "collected_at_utc": "2026-12-17T10:11:17Z",
+  "commits_last_30d": 44,
+  "commits_last_7d": 42,
+  "head_commit": "2bd3624586036cd37f46f9e87afa830df74e8356",
   "latest_review_file": "2026-12-14.md",
   "remote": {
     "open_weekly_prs": [],
