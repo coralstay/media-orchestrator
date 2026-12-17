@@ -4,7 +4,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 8709.3,
+      "latency_ms": 388.8,
       "name": "health",
       "ok": true,
       "security_headers": {
@@ -19,7 +19,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 128.2,
+      "latency_ms": 289.1,
       "name": "readyz",
       "ok": true,
       "security_headers": {},
@@ -30,7 +30,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 179.5,
+      "latency_ms": 367.5,
       "name": "openapi",
       "ok": true,
       "security_headers": {},
@@ -43,7 +43,7 @@
         403,
         405
       ],
-      "latency_ms": 131.8,
+      "latency_ms": 366.2,
       "name": "auth_guard_anonymous",
       "ok": true,
       "security_headers": {},
@@ -51,10 +51,10 @@
       "url": "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/v1/documents/jobs"
     }
   ],
-  "probed_at_utc": "2026-12-14T16:26:57Z",
+  "probed_at_utc": "2026-12-17T05:29:25Z",
   "service_url": "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app",
   "tls": {
-    "days_remaining": 69,
+    "days_remaining": 67,
     "hostname": "media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app",
     "issuer": "countryName=US, organizationName=Google Trust Services, commonName=WR2",
     "not_after_utc": "2027-02-22T08:33:51Z",
