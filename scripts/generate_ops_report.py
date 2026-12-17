@@ -48,7 +48,7 @@ CHECK_COLLECTOR_PROGRAMS: dict[str, str] = {
     "ops_activity": "scripts/generate_ops_report.py + git + GitHub REST API",
 }
 TLS_WARN_DAYS = 14
-REQUEST_TIMEOUT_SECONDS = 15
+REQUEST_TIMEOUT_SECONDS = 45
 EXPECTED_DEPENDABOT_ECOSYSTEMS = 5
 EXPECTED_SECURITY_HEADERS: tuple[str, ...] = (
     "strict-transport-security",
@@ -555,6 +555,7 @@ def render_ops_markdown(summary: dict[str, Any]) -> str:
             "## 2. 리포트 생성 프로그램 및 운영 경계",
             "",
             f"- 이 리포트는 [`{program}`](../../{program})가 [`scripts/live_pricing.py`](../../scripts/live_pricing.py)·`npm audit`·`git`·`GitHub REST API`·`Python urllib.request/ssl` 결과를 원시 JSON(`docs/ops-reports/raw/`)으로 저장한 뒤 1:1 결정적으로 렌더링했습니다.",
+            "- 실시간 Cloud Run·Cloud Storage 배포 상태 및 고아 과금 자원(구글 쿠버네티스 엔진·Cloud SQL·외부 고정 주소·로드밸런서·커넥터·매분 스케줄러) 현장 점검은 [`scripts/check_deploy_status.py`](../../scripts/check_deploy_status.py)(`python3 scripts/check_deploy_status.py`)로 실행합니다.",
             "- 실시간 분 단위 장애 경보와 실제 청구서 정산(부가세·변동 트래픽)은 `Google Cloud Monitoring` 및 `Google Cloud Billing` 콘솔이 정본입니다.",
             "- 코드·테스트·보안 정적 실측은 [`docs/reports/VERIFICATION_REPORT.md`](../reports/VERIFICATION_REPORT.md), 주간 증분 코드 리뷰는 [`docs/reviews/LATEST.md`](../reviews/LATEST.md)에서 확인할 수 있습니다.",
             "",

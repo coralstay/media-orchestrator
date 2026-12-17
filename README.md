@@ -5,7 +5,7 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-08'
-updated_date: '2026-12-14'
+updated_date: '2026-12-17'
 ---
 
 # media-orchestrator (Document AI Processing Backend)
@@ -57,7 +57,7 @@ media-orchestrator/
 ├── worker-document/    # Celery 워커, 하위 프로세스 격리, 지수 백오프 재시도, 실패 재현 번들 생성
 ├── worker-image/       # [예약] 향후 이미지 도메인 워커 확장 슬롯
 ├── frontend/           # React 19 · TypeScript · Vite PDF 전용 업로드·미리보기 웹 화면
-├── scripts/            # Infracost 월 비용 상한 가드(cost_guard.py) · Google Cloud 실시간 단가/원가 조회(live_pricing.py)
+├── scripts/            # 비용 가드(cost_guard.py) · 실시간 단가(live_pricing.py) · 라이브 배포/고아 자원 점검(check_deploy_status.py) · 주간 운영/검증/리뷰 자동화
 ├── tests/              # L2 아키텍처 피트니스(Python판 ArchUnit), L4 계약, L5 통합, L6 E2E, 동시성 테스트
 ├── benchmarks/k6/      # 대량 문서 처리 지연·처리량 k6 부하 테스트 스크립트
 ├── deploy/

@@ -5,7 +5,7 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-15'
+updated_date: '2026-12-17'
 ---
 
 # 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`media-orchestrator`)
@@ -150,5 +150,13 @@ python3 scripts/weekly_copilot_review.py --dry-run
 
 # 3. 워크플로 문법 및 파일 헤더 규칙 점검
 actionlint .github/workflows/*.yml
-source-header lint .github/copilot-instructions.md .github/workflows/weekly-copilot-review.yml docs/reviews/README.md docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md scripts/weekly_copilot_review.py tests/unit/test_weekly_copilot_review.py
+source-header lint --strict .
+
+# 4. act로 풀 리퀘스트 푸시 전 로컬 GitHub Actions 잡 사전 검증 (.actrc 자동 적용)
+act pull_request -W .github/workflows/ci.yml -j source-header
+act pull_request -W .github/workflows/cost.yml -j cost-guardrails
+
+# 5. 실시간 Google Cloud 서버리스 배포 상태·고아 과금 자원(GKE·Cloud SQL·고정 IP·포워딩 규칙·VPC 커넥터) 0건 일괄 점검
+python3 scripts/check_deploy_status.py
+python3 scripts/check_deploy_status.py --json
 ```
