@@ -95,3 +95,9 @@ variable "rate_limit_requests_per_minute" {
     error_message = "rate_limit_requests_per_minute는 0~10000 사이여야 합니다."
   }
 }
+
+variable "tfstate_bucket" {
+  description = "원격 Terraform 상태 파일이 저장된 Google Cloud Storage 버킷명(지정 시 배포자 서비스 계정에 드리프트 점검용 읽기 전용 권한 부여)"
+  type        = string
+  default     = ""
+}

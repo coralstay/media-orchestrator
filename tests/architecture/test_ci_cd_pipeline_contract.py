@@ -118,8 +118,24 @@ def test_canary_rollout_and_terraform_traffic_contract() -> None:
         assert required in watchdog_text, f"canary-watchdog.yml 필수 감시 항목 누락: {required}"
 
     tf_text = (REPO_ROOT / "deploy" / "gcp" / "main.tf").read_text(encoding="utf-8")
-    assert "ignore_changes = [template[0].containers[0].image, scaling, traffic]" in tf_text
+    ignore_blocks = re.findall(r"ignore_changes\s*=\s*\[(.*?)\n\s*\]", tf_text, re.DOTALL)
+    assert len(ignore_blocks) == 1, "Cloud Run gateway는 ignore_changes 블록을 선언해야 합니다."
+    for attr in (
+        "template[0].containers[0].image",
+        "scaling",
+        "traffic",
+        "client",
+        "client_version",
+        "template[0].revision",
+    ):
+        assert attr in ignore_blocks[0], f"deploy/gcp/main.tf ignore_changes 필수 항목 누락: {attr}"
     assert "roles/monitoring.viewer" in tf_text
+    assert "roles/iam.workloadIdentityPoolViewer" in tf_text
+
+    drift_text = (WORKFLOWS_DIR / "drift-check.yml").read_text(encoding="utf-8")
+    for required in ("-detailed-exitcode", "-lock=false", "scripts/check_deploy_status.py"):
+        assert required in drift_text, f"drift-check.yml 필수 검증 항목 누락: {required}"
+    assert "terraform apply" not in drift_text, "drift-check.yml은 읽기 전용(알림 전용)이어야 합니다."
 
     rollout_manifest = yaml.safe_load((REPO_ROOT / "deploy" / "rollout.json").read_text(encoding="utf-8"))
     assert rollout_manifest["require_immutable_digest"] is True
