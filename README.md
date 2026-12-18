@@ -8,7 +8,7 @@ created_date: '2026-12-08'
 updated_date: '2026-12-19'
 ---
 
-# media-orchestrator (Document AI Processing Backend)
+# media-orchestrator (Document AI Processing Backend · 진행중)
 
 PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 기업용 JSON·청크·품질 보고서로 변환하는 실무 수준 **문서 인공지능 처리 백엔드**입니다.
 
@@ -181,7 +181,8 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 | [온프레미스 · 폐쇄망 · GPU · GCP 배포 가이드](docs/operations/DEPLOYMENT_AND_ONPREM_GUIDE.md) | 현장 설치 패키지 제작·검수, `CUDA/MIG/MPS/vLLM` 자원 분할, `GCP Terraform` 배포 |
 | [실무 10대 장애 유형 및 방어 코드 매트릭스](docs/operations/PRODUCTION_FAILURE_DEFENSES.md) | 좀비 작업 회수·ShedLock 분산 잠금·CleanupBudget·vLLM 회로 차단기·PDF 폭탄·로그 비밀 마스킹·관리자 감사 로그 |
 | [운영 장애 대응 런북](docs/operations/INCIDENT_RUNBOOK.md) | 실패율 급등·DLQ 적체·지연·메모리 폭주·vLLM 과부하·보안 공격 급증 대응 절차 |
-| [지속적 통합·배포 및 주간 코드 리뷰 운영 가이드](docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md) | 8개 `GitHub Actions` 워크플로, `.gitlab-ci.yml`, `Dependabot`, 매주 월요일 기계 실측 리포트·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰([`docs/reviews/`](docs/reviews/README.md)) 동작·설정 안내 |
+| [지속적 통합·배포 및 주간 코드 리뷰 운영 가이드](docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md) | `GitHub Actions` 워크플로(`ci` · `security` · `cost` · `drift-check` · `deploy` · `canary-watchdog` 등), `.gitlab-ci.yml`, `Dependabot`, 매주 월요일 기계 실측 리포트·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰([`docs/reviews/`](docs/reviews/README.md)) 동작·설정 안내 |
+| [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](docs/operations/APPLIED_TOOLS_AND_CLI_INVENTORY.md) | `terraform` (`test`·`drift-check`) · `tflint` · `checkov` · `trivy` · `infracost` · `kubeconform` · `gitleaks` · `ruff` · `actionlint` · `source-header` 등 적용 도구 전체 목록, 실행 위치, 로컬 재검증 명령 모음 및 미적용 도구 사유 |
 | [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
 | [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
 | [OWASP 보안 감사 및 공급망 통제 리포트](docs/security/OWASP_SECURITY_AUDIT.md) | OWASP Top 10 · API Security Top 10 · 제로 트러스트 인증 · 악성 PDF 방어 · Trivy/SBOM/SLSA 감사 매트릭스 |
