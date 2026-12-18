@@ -147,6 +147,7 @@ jobs:
             --cov-fail-under=80
           .venv/bin/python scripts/generate_verification_reports.py --check
           .venv/bin/python scripts/generate_ops_report.py --check
+          .venv/bin/python scripts/generate_tech_stack_docs.py --check
           .venv/bin/python scripts/weekly_copilot_review.py --check
           .venv/bin/python scripts/generate_verification_reports.py \
             --ci-summary \

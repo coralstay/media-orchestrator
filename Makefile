@@ -5,13 +5,13 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 RUFF ?= ruff
 
-.PHONY: help hooks lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check ops-report ops-report-check deploy-status rollout-status rollout-advance rollout-rollback branch-protection-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
+.PHONY: help hooks lint security sbom test test-unit test-arch test-slice test-contract test-integration test-e2e test-nfr test-mutation test-coverage report report-check ops-report ops-report-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback branch-protection-check contract-update proto-gen up down bench onprem-check gcp-validate k8s-validate verify-cost cost pricing sonar-up sonar-down frontend-test frontend-build
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -86,6 +86,15 @@ ops-report: ## 라이브 가용성·TLS·서울 단가·공급망·활동 주간
 
 ops-report-check: ## 커밋된 주간 운영 리포트 원시 JSON SHA-256과 OPS_REPORT.md 1:1 무결성 검증
 	python3 scripts/generate_ops_report.py --check
+
+tech-stack: ## 기술 스택·공식 문서·오픈소스 원리 퍼머링크 허브(docs/tech-stack/) 재생성
+	python3 scripts/generate_tech_stack_docs.py
+
+tech-stack-check: ## 기술 스택 정본(catalog.json) 오프라인 계약 및 마크다운 1:1 무결성 검증
+	python3 scripts/generate_tech_stack_docs.py --check
+
+tech-links-check: ## 기술 스택 외부 공식 문서 HTTP 200 및 오픈소스 퍼머링크 줄 범위 실측
+	python3 scripts/generate_tech_stack_docs.py --check --verify-links
 
 deploy-status: ## 실시간 Cloud Run·Cloud Storage 배포 상태 및 고아 과금 자원 0건 점검
 	python3 scripts/check_deploy_status.py
