@@ -112,7 +112,7 @@ jobs:
             esac
           } >> "${GITHUB_STEP_SUMMARY}"
 
-          cat tf-drift-plan.txt | tail -n 60
+          tail -n 60 tf-drift-plan.txt
 
       - name: Run live deployment & orphan-resource audit (outside Terraform state)
         id: live_audit
