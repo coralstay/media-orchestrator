@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 PYTHON ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
@@ -114,11 +114,12 @@ bench: ## k6 대량 문서 업로드 부하 벤치마크 실행
 onprem-check: ## 온프레미스·폐쇄망 사전 환경 점검 및 기동 후 검수 실행
 	$(PYTHON) deploy/onprem/preflight_check.py
 
-gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성·오프라인 목 단위 테스트(terraform test)
+gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성·오프라인 목 단위 테스트(terraform test)·tflint
 	terraform -chdir=deploy/gcp fmt -check -recursive
 	terraform -chdir=deploy/gcp init -backend=false -input=false
 	terraform -chdir=deploy/gcp validate
 	terraform -chdir=deploy/gcp test
+	tflint --chdir=deploy/gcp
 
 k8s-validate: ## 온프레미스 Kubernetes 매니페스트 스키마 검증(kubeconform)
 	kubeconform -strict -summary -skip Kustomization deploy/k8s

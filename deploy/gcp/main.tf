@@ -71,6 +71,13 @@ resource "google_storage_bucket" "documents" {
       type = "AbortIncompleteMultipartUpload"
     }
   }
+
+  lifecycle {
+    postcondition {
+      condition     = self.uniform_bucket_level_access && self.public_access_prevention == "enforced"
+      error_message = "문서 저장 버킷은 균일 버킷 수준 접근과 공개 접근 차단이 강제되어야 합니다."
+    }
+  }
 }
 
 resource "google_service_account" "runtime" {
@@ -106,6 +113,45 @@ resource "google_project_iam_member" "deployer_monitoring_viewer" {
   project = var.project_id
   role    = "roles/monitoring.viewer"
   member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# 정기 드리프트 감지(terraform plan -detailed-exitcode -lock=false) 및 고아 과금 자원 점검(scripts/check_deploy_status.py)용
+# 최소 읽기 전용 권한(원시 roles/viewer 배제)
+resource "google_project_iam_member" "deployer_drift_readonly_roles" {
+  for_each = toset([
+    "roles/iam.securityReviewer",
+    "roles/iam.workloadIdentityPoolViewer",
+    "roles/secretmanager.viewer",
+    "roles/compute.viewer",
+    "roles/cloudsql.viewer",
+    "roles/container.clusterViewer",
+    "roles/cloudscheduler.viewer",
+    "roles/vpcaccess.viewer",
+  ])
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+resource "google_storage_bucket_iam_member" "deployer_documents_metadata" {
+  bucket = google_storage_bucket.documents.name
+  role   = "roles/storage.legacyBucketReader"
+  member = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+resource "google_storage_bucket_iam_member" "deployer_tfstate_reader" {
+  count  = var.tfstate_bucket != "" ? 1 : 0
+  bucket = var.tfstate_bucket
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+resource "google_billing_account_iam_member" "deployer_billing_viewer" {
+  provider           = google.billing
+  count              = var.billing_account_id != "" ? 1 : 0
+  billing_account_id = var.billing_account_id
+  role               = "roles/billing.viewer"
+  member             = "serviceAccount:${google_service_account.deployer.email}"
 }
 
 resource "google_service_account_iam_member" "deployer_act_as_runtime" {
@@ -378,9 +424,26 @@ resource "google_cloud_run_v2_service" "gateway" {
     }
   }
 
-  # GitHub Actions CI/CD 카나리·롤아웃 트래픽 분할(S12), 불변 이미지 다이제스트, scaling 메타가 terraform apply 시 덮어쓰이지 않도록 보호한다.
+  # GitHub Actions CI/CD 카나리·롤아웃 트래픽 분할(S12), 불변 이미지 다이제스트, scaling 및 gcloud 배포 메타가 terraform apply 시 덮어쓰이지 않도록 보호한다.
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling, traffic]
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].revision,
+      template[0].containers[0].image,
+      scaling,
+      traffic,
+    ]
+
+    precondition {
+      condition     = var.cloud_run_max_instances >= 1 && var.cloud_run_max_instances <= 10
+      error_message = "비용 보호를 위해 cloud_run_max_instances는 1~10 범위여야 합니다."
+    }
+
+    postcondition {
+      condition     = startswith(self.uri, "https://")
+      error_message = "Cloud Run 게이트웨이 서비스는 HTTPS 주소를 노출해야 합니다."
+    }
   }
 
   depends_on = [
