@@ -1,0 +1,151 @@
+# ---
+# title: drift-check
+# description: Terraform 원격 상태 읽기 전용 드리프트 탐지(plan -detailed-exitcode -lock=false) 및 라이브·고아 자원 점검 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-18'
+# updated_date: '2026-12-18'
+# ---
+
+name: drift-check
+
+on:
+  schedule:
+    # 매일 09:40 KST (00:40 UTC) 읽기 전용 드리프트·고아 자원 자동 감지
+    - cron: "40 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drift-check-media-orchestrator
+  cancel-in-progress: false
+
+env:
+  GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
+  TF_DIR: deploy/gcp
+  TFSTATE_PREFIX: media-orchestrator/prod
+
+jobs:
+  drift-and-live-check:
+    name: Read-Only Terraform Drift Check & Live Orphan Audit
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify required GCP OIDC variables are configured
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          DEPLOYER_SA: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          if [ -z "${WIF_PROVIDER}" ] || [ -z "${DEPLOYER_SA}" ] || [ -z "${PROJECT_ID}" ]; then
+            echo "::error::GCP OIDC 변수(GCP_WORKLOAD_IDENTITY_PROVIDER / GCP_DEPLOY_SERVICE_ACCOUNT / GCP_PROJECT_ID)가 누락되었습니다."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.16.0"
+          terraform_wrapper: false
+
+      - name: Run read-only Terraform drift detection (-detailed-exitcode -lock=false)
+        id: tf_drift
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          BILLING_ACCOUNT_ID: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+        run: |
+          TFSTATE_BUCKET="${PROJECT_ID}-tfstate"
+          terraform -chdir="${TF_DIR}" init -input=false \
+            -backend-config="bucket=${TFSTATE_BUCKET}" \
+            -backend-config="prefix=${TFSTATE_PREFIX}"
+
+          set +e
+          terraform -chdir="${TF_DIR}" plan -detailed-exitcode -lock=false -input=false -no-color \
+            -var="project_id=${PROJECT_ID}" \
+            -var="region=${GCP_REGION}" \
+            -var="tfstate_bucket=${TFSTATE_BUCKET}" \
+            -var="billing_account_id=${BILLING_ACCOUNT_ID}" \
+            -var="monthly_budget_currency=KRW" \
+            -var="monthly_budget_units=14000" \
+            > tf-drift-plan.txt 2>&1
+          PLAN_RC=$?
+          set -e
+
+          echo "plan_rc=${PLAN_RC}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "## 1. Terraform 원격 상태 드리프트 감지 (\`plan -detailed-exitcode -lock=false\`)"
+            case "${PLAN_RC}" in
+              0)
+                echo "- 판정: **PASS** (종료 코드 \`0\` — 실제 클라우드와 코드 100% 일치)"
+                ;;
+              2)
+                echo "- 판정: **DRIFT DETECTED** (종료 코드 \`2\` — 자동 적용은 실행하지 않고 알림만 기록)"
+                echo '```text'
+                grep -E '^(Plan:|  # |Warning:|╷|│|╵)' tf-drift-plan.txt | head -n 120 || tail -n 80 tf-drift-plan.txt
+                echo '```'
+                ;;
+              *)
+                echo "- 판정: **ERROR** (종료 코드 \`${PLAN_RC}\`)"
+                echo '```text'
+                tail -n 80 tf-drift-plan.txt
+                echo '```'
+                ;;
+            esac
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          cat tf-drift-plan.txt | tail -n 60
+
+      - name: Run live deployment & orphan-resource audit (outside Terraform state)
+        id: live_audit
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set +e
+          python3 scripts/check_deploy_status.py --project "${PROJECT_ID}" --region "${GCP_REGION}" > live-audit.md
+          AUDIT_RC=$?
+          set -e
+          echo "audit_rc=${AUDIT_RC}" >> "${GITHUB_OUTPUT}"
+          {
+            echo ""
+            echo "## 2. 라이브 배포 · 고아 과금 자원 감사 (\`scripts/check_deploy_status.py\`)"
+            cat live-audit.md
+          } >> "${GITHUB_STEP_SUMMARY}"
+          cat live-audit.md
+
+      - name: Enforce zero-drift and live guardrail gates (notify-only, never auto-apply)
+        env:
+          PLAN_RC: ${{ steps.tf_drift.outputs.plan_rc }}
+          AUDIT_RC: ${{ steps.live_audit.outputs.audit_rc }}
+        run: |
+          FAILED=0
+          if [ "${PLAN_RC}" = "2" ]; then
+            echo "::error::Terraform 드리프트가 감지되었습니다(exit 2). 원격 상태를 검토한 뒤 코드 또는 클라우드를 수동 정합화하세요."
+            FAILED=1
+          elif [ "${PLAN_RC}" != "0" ]; then
+            echo "::error::Terraform plan 실행 중 오류가 발생했습니다(exit ${PLAN_RC})."
+            FAILED=1
+          fi
+          if [ "${AUDIT_RC}" != "0" ]; then
+            echo "::error::라이브 배포 또는 고아 과금 자원 점검(check_deploy_status.py)이 실패했습니다(exit ${AUDIT_RC})."
+            FAILED=1
+          fi
+          exit "${FAILED}"

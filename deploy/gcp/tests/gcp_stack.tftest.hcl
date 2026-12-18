@@ -5,11 +5,11 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-18'
 # ---
-# [왜] 클라우드 자격 증명이나 실제 과금 없이 Terraform 변수 토글(managed/vm_compose, 비용 예산, Zero Trust 인증)과
-#   보안·비용 불변식(min=0, max=1, cpu_idle=true, 공개 버킷 차단)을 CI마다 자동 검증한다.
-# [동작] Terraform 1.10+ mock_provider와 override_data로 4가지 시나리오의 plan 결과를 단언한다.
+# [왜] 클라우드 자격 증명이나 실제 과금 없이 Terraform 변수 토글(managed/vm_compose, 비용 예산, Zero Trust 인증,
+#   드리프트 읽기 권한)과 보안·비용 불변식·잘못된 변수 입력 차단을 CI마다 자동 검증한다.
+# [동작] Terraform 1.10+ mock_provider와 override_data로 6가지 시나리오(정상 4종 + expect_failures 음성 2종)의 plan 결과를 단언한다.
 # [확인] terraform -chdir=deploy/gcp test (make gcp-validate 및 ci.yml에 통합)로 검증한다.
 # [한계] 실제 GCP API 권한·할당량 검증은 live apply 단계에서 수행한다.
 
@@ -87,6 +87,7 @@ run "billing_budget_cost_gate" {
     billing_account_id      = "011993-8376E4-60BCF2"
     monthly_budget_currency = "KRW"
     monthly_budget_units    = "14000"
+    tfstate_bucket          = "media-orchestrator-test-tfstate"
   }
 
   assert {
@@ -95,8 +96,12 @@ run "billing_budget_cost_gate" {
       && google_billing_budget.monthly_cap[0].amount[0].specified_amount[0].currency_code == "KRW"
       && google_billing_budget.monthly_cap[0].amount[0].specified_amount[0].units == "14000"
       && length(google_billing_budget.monthly_cap[0].threshold_rules) == 4
+      && length(google_billing_account_iam_member.deployer_billing_viewer) == 1
+      && google_billing_account_iam_member.deployer_billing_viewer[0].role == "roles/billing.viewer"
+      && length(google_storage_bucket_iam_member.deployer_tfstate_reader) == 1
+      && google_storage_bucket_iam_member.deployer_tfstate_reader[0].role == "roles/storage.objectViewer"
     )
-    error_message = "결제 계정이 지정되면 14,000 KRW 월간 예산과 4단계 경보(50/80/100% 실제 + 100% 예측)가 생성되어야 합니다."
+    error_message = "결제 계정과 상태 버킷 지정 시 14,000 KRW 월간 예산·4단계 경보·드리프트 점검용 읽기 전용 권한이 생성되어야 합니다."
   }
 }
 
@@ -133,4 +138,28 @@ run "vm_compose_mode" {
     )
     error_message = "deploy_mode=vm_compose는 Shielded VM과 OS Login이 활성화된 단일 호스트를 생성해야 합니다."
   }
+}
+
+run "reject_excessive_cloud_run_max_instances" {
+  command = plan
+
+  variables {
+    cloud_run_max_instances = 20
+  }
+
+  expect_failures = [
+    var.cloud_run_max_instances,
+  ]
+}
+
+run "reject_unknown_deploy_mode" {
+  command = plan
+
+  variables {
+    deploy_mode = "unknown_mode"
+  }
+
+  expect_failures = [
+    var.deploy_mode,
+  ]
 }
