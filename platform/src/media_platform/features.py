@@ -1,26 +1,35 @@
 # ---
 # title: platform_features
-# description: 환경별 임시 출시 플래그(Release Flag)와 주체·역할별 영구 기능 권한(Entitlement)을 계산하는 순수 피처 플래그 레지스트리
+# description: CNCF OpenFeature 기반 객체지향 피처 플래그 엔진(FeatureFlagEngine)을 기존 Capabilities 계약과 연결하는 호환 파사드
 # authors: [coralstay]
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-18'
 # ---
-# [왜] 단일 수동 배포 산출물 위에서 외부 공개 화면·기능과 개발 중 확인 화면·유저별 맞춤 기능을 안전하게 분리하려면
-#   프론트엔드 숨김에 의존하지 않는 서버 측 단일 정본 피처 평가 엔진이 필요하다.
-# [동작] 환경(production/development), 역할(anonymous/client/admin/developer), 주체별 권한(principal_entitlements),
-#   전역 오버라이드(feature_overrides)를 결정론적 우선순위로 합산해 기능별 활성화 맵(CapabilitiesSnapshot)을 산출한다.
-# [확인] tests/unit/test_feature_capabilities.py 단위·슬라이스 테스트와 ruff check로 검증한다.
-# [한계] 런타임 환경 변수 기반 정적·반동적 평가 모델이며 실시간 데이터베이스 기반 관리자 콘솔 토글은 추후 확장 영역이다.
-"""단일 배포 산출물 기반 환경·주체별 피처 플래그 및 기능 권한(Capabilities) 평가기."""
+# [왜] 단일 수동 배포 산출물 위에서 외부 공개 화면·기능과 개발 중 확인 화면·유저별 맞춤 기능을 안전하게 분리하면서
+#   기존 /v1/capabilities 및 enforce_feature() 호환성을 유지한 채 내부 평가를 CNCF OpenFeature 표준으로 통합한다.
+# [동작] PlatformSettings별 도메인 격리 FeatureFlagEngine(ProgrammableOpenFeatureProvider + AuditTelemetryHook)을
+#   캐시 재사용해 resolve_capabilities()와 is_feature_enabled()를 OpenFeature Client로 평가한다.
+# [확인] tests/unit/test_feature_capabilities.py 및 tests/unit/test_openfeature_oop.py로 검증한다.
+# [한계] 환경 변수 설정 조합당 최대 32개 도메인 엔진을 캐시하며 실시간 DB 핫리로드는 외부 OpenFeature Provider로 확장한다.
+"""CNCF OpenFeature 엔진 기반 환경·주체별 피처 플래그 및 기능 권한(Capabilities) 파사드."""
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from enum import StrEnum
+from functools import lru_cache
 from typing import Final
 
+from media_platform.feature_flags.definitions import (
+    DEFAULT_FLAG_DEFINITIONS,
+    FeatureCategory,
+    FeatureFlagDefinition,
+)
+from media_platform.feature_flags.engine import (
+    FeatureFlagEngine,
+    parse_entitlements_json,
+    parse_feature_overrides,
+)
 from media_platform.settings import PlatformSettings
 
 __all__ = [
@@ -28,22 +37,16 @@ __all__ = [
     "CapabilitiesSnapshot",
     "FeatureCategory",
     "FeatureSpec",
+    "get_feature_engine",
     "is_feature_enabled",
     "is_production_environment",
     "resolve_capabilities",
 ]
 
 
-class FeatureCategory(StrEnum):
-    """피처 플래그 수명 분류(영구 권한 vs 정식 출시 후 제거 대상 임시 플래그)."""
-
-    ENTITLEMENT = "entitlement"
-    RELEASE = "release"
-
-
 @dataclass(frozen=True)
 class FeatureSpec:
-    """단일 기능의 기본 노출 정책 및 허용 역할 메타데이터."""
+    """단일 기능의 기본 노출 정책 및 허용 역할 메타데이터(하위 호환 뷰)."""
 
     key: str
     category: FeatureCategory
@@ -73,47 +76,22 @@ class CapabilitiesSnapshot:
         }
 
 
-FEATURE_CATALOG: Final[dict[str, FeatureSpec]] = {
-    "document_studio": FeatureSpec(
-        key="document_studio",
-        category=FeatureCategory.ENTITLEMENT,
-        default_prod=True,
-        default_dev=True,
-        description="PDF 문서 업로드 및 포터블 마크다운 변환 기본 스튜디오",
-    ),
-    "job_history": FeatureSpec(
-        key="job_history",
-        category=FeatureCategory.ENTITLEMENT,
-        default_prod=True,
-        default_dev=True,
-        description="최근 처리 작업 목록 및 이력 조회 화면",
-    ),
-    "admin_redrive": FeatureSpec(
-        key="admin_redrive",
-        category=FeatureCategory.ENTITLEMENT,
-        default_prod=True,
-        default_dev=True,
-        allowed_roles=("admin", "developer"),
-        description="실패·보관 큐(DLQ) 작업 재투입 관리자 기능",
-    ),
-    "experimental_vlm_preview": FeatureSpec(
-        key="experimental_vlm_preview",
-        category=FeatureCategory.RELEASE,
-        default_prod=False,
-        default_dev=True,
-        description="개발 중인 2단계 시각 언어 모델 추출 미리보기(운영 기본 비활성)",
-    ),
-    "dev_diagnostics_panel": FeatureSpec(
-        key="dev_diagnostics_panel",
-        category=FeatureCategory.RELEASE,
-        default_prod=False,
-        default_dev=True,
-        description="개발·프리뷰 환경 전용 런타임 진단 배너 및 진단 엔드포인트(운영 기본 비활성)",
-    ),
-}
+def _to_feature_spec(definition: FeatureFlagDefinition) -> FeatureSpec:
+    return FeatureSpec(
+        key=definition.key,
+        category=definition.category,
+        default_prod=definition.default_prod,
+        default_dev=definition.default_dev,
+        allowed_roles=definition.required_roles,
+        description=definition.description,
+    )
 
-_TRUTHY_VALUES: Final[frozenset[str]] = frozenset({"1", "true", "on", "yes"})
-_FALSY_VALUES: Final[frozenset[str]] = frozenset({"0", "false", "off", "no"})
+
+FEATURE_CATALOG: Final[dict[str, FeatureSpec]] = {
+    key: _to_feature_spec(definition)
+    for key, definition in DEFAULT_FLAG_DEFINITIONS.items()
+    if definition.expose_in_capabilities
+}
 
 
 def is_production_environment(environment: str) -> bool:
@@ -121,48 +99,27 @@ def is_production_environment(environment: str) -> bool:
     return environment.strip().lower() in {"prod", "production"}
 
 
-def _parse_feature_overrides(raw: str) -> dict[str, bool]:
-    overrides: dict[str, bool] = {}
-    for entry in raw.split(","):
-        cleaned = entry.strip()
-        if not cleaned or "=" not in cleaned:
-            continue
-        key, value = cleaned.split("=", 1)
-        flag_key = key.strip()
-        val_lower = value.strip().lower()
-        if flag_key not in FEATURE_CATALOG:
-            continue
-        if val_lower in _TRUTHY_VALUES:
-            overrides[flag_key] = True
-        elif val_lower in _FALSY_VALUES:
-            overrides[flag_key] = False
-    return overrides
+@lru_cache(maxsize=32)
+def _cached_feature_engine(
+    environment: str,
+    feature_overrides: str,
+    principal_entitlements: str,
+) -> FeatureFlagEngine:
+    return FeatureFlagEngine(
+        environment=environment,
+        definitions=DEFAULT_FLAG_DEFINITIONS,
+        global_overrides=parse_feature_overrides(feature_overrides, DEFAULT_FLAG_DEFINITIONS),
+        entitlements=parse_entitlements_json(principal_entitlements, DEFAULT_FLAG_DEFINITIONS),
+    )
 
 
-def _apply_entitlement_entry(features: dict[str, bool], entry: object) -> None:
-    if isinstance(entry, list):
-        for item in entry:
-            if isinstance(item, str) and item in FEATURE_CATALOG:
-                features[item] = True
-    elif isinstance(entry, dict):
-        features.update(
-            {
-                key: value
-                for key, value in entry.items()
-                if isinstance(key, str) and key in FEATURE_CATALOG and isinstance(value, bool)
-            }
-        )
-
-
-def _parse_entitlements_json(raw: str) -> dict[str, object]:
-    stripped = raw.strip()
-    if not stripped:
-        return {}
-    try:
-        parsed = json.loads(stripped)
-    except ValueError:
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
+def get_feature_engine(settings: PlatformSettings) -> FeatureFlagEngine:
+    """주어진 PlatformSettings에 바인딩된 CNCF OpenFeature FeatureFlagEngine을 반환한다."""
+    return _cached_feature_engine(
+        settings.environment,
+        settings.feature_overrides,
+        settings.principal_entitlements,
+    )
 
 
 def resolve_capabilities(
@@ -171,26 +128,12 @@ def resolve_capabilities(
     principal: str,
     role: str,
 ) -> CapabilitiesSnapshot:
-    """실행 환경, 역할, 전역 오버라이드, 주체별 기능 권한을 합산해 최종 기능 맵을 반환한다."""
-    is_prod = is_production_environment(settings.environment)
-    features: dict[str, bool] = {}
-    for key, spec in FEATURE_CATALOG.items():
-        if spec.allowed_roles and role not in spec.allowed_roles:
-            features[key] = False
-            continue
-        features[key] = spec.default_prod if is_prod else spec.default_dev
-
-    for key, enabled in _parse_feature_overrides(settings.feature_overrides).items():
-        spec = FEATURE_CATALOG[key]
-        if spec.allowed_roles and role not in spec.allowed_roles:
-            continue
-        features[key] = enabled
-
-    entitlements = _parse_entitlements_json(settings.principal_entitlements)
-    for lookup_key in (role, f"role:{role}", principal):
-        if lookup_key in entitlements:
-            _apply_entitlement_entry(features, entitlements[lookup_key])
-
+    """CNCF OpenFeature 클라이언트를 통해 실행 환경·역할·주체별 기능 맵을 계산한다."""
+    engine = get_feature_engine(settings)
+    features = {
+        key: engine.is_enabled(key, principal=principal, role=role, default_value=False)
+        for key in FEATURE_CATALOG
+    }
     release_flags = tuple(
         key for key, spec in FEATURE_CATALOG.items() if spec.category == FeatureCategory.RELEASE
     )
@@ -210,6 +153,8 @@ def is_feature_enabled(
     principal: str,
     role: str,
 ) -> bool:
-    """특정 기능 키가 주어진 환경과 주체에 대해 활성화되어 있는지 판정한다."""
-    snapshot = resolve_capabilities(settings, principal=principal, role=role)
-    return bool(snapshot.features.get(feature_key, False))
+    """특정 기능 키가 주어진 환경과 주체에 대해 활성화되어 있는지 OpenFeature로 판정한다."""
+    if feature_key not in DEFAULT_FLAG_DEFINITIONS:
+        return False
+    engine = get_feature_engine(settings)
+    return engine.is_enabled(feature_key, principal=principal, role=role, default_value=False)
