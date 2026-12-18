@@ -42,7 +42,7 @@ flowchart LR
 | **스토리지** | `StoragePort` 추상화 — 온프레미스 `MinIO`, 클라우드 `Google Cloud Storage`, 테스트용 `LocalFilesystemStorage` |
 | **1차 표준 산출물** | **포터블 마크다운 (`document.pmd.md`, `pmd.v1`)** + 동반 3종 (`document.json`, `chunks.jsonl`, `report.json`) |
 | **관측성 · 이상 탐지** | `structlog` 구조화 JSON 로그, `OpenTelemetry` 추적, `Prometheus` + 7대 이상·보안 알림 규칙 + `Alertmanager`, `k6` 부하 벤치마크 |
-| **CI/CD · 보안 · 배포** | `GitHub Actions` (`ci.yml`, `security.yml`, `sonar.yml`, `cost.yml`, `deploy.yml`), `.gitlab-ci.yml`, `gitleaks`, `Ruff S (Bandit)`, `Trivy`, `Checkov`, `SonarQube`, `Infracost`, 온프레미스·폐쇄망 패키지(`deploy/onprem/`), `GPU CUDA/MIG/MPS/vLLM`(`deploy/gpu/`), `Google Cloud Platform Terraform`(`deploy/gcp/`) |
+| **CI/CD · 보안 · 배포** | `GitHub Actions` (`ci.yml`, `security.yml`, `sonar.yml`, `cost.yml`, `deploy.yml`, `rollout-control.yml`, `canary-watchdog.yml`), `.gitlab-ci.yml`, `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창 + CNCF OpenFeature 피처 플래그([배포 전략 명세서](docs/DEPLOYMENT_STRATEGY.md)), `gitleaks`, `Ruff S (Bandit)`, `Trivy`, `Checkov`, `SonarQube`, `Infracost`, 온프레미스·폐쇄망 패키지(`deploy/onprem/`), `GPU CUDA/MIG/MPS/vLLM`(`deploy/gpu/`), `Google Cloud Platform Terraform`(`deploy/gcp/`) |
 
 ---
 
@@ -69,6 +69,7 @@ media-orchestrator/
 │   ├── sonar/          # 로컬 SonarQube Community 품질 게이트 Compose 구성
 │   └── gcp/            # Google Cloud Platform Terraform (managed 서버리스 / vm_compose + OIDC)
 ├── docs/
+│   ├── DEPLOYMENT_STRATEGY.md # 서버리스 카나리 배포(1%->5%->25%->50%) 및 A/B 테스트·OpenFeature 결합 전략·1차 출처 검증 링크
 │   ├── architecture/   # Python 9계층 테스트 학습 가이드, 포터블 마크다운 명세, 아키텍처 결정 기록
 │   ├── operations/     # 로깅·관측성 가이드, 온프레미스·GPU·GCP 배포 가이드, 장애 대응 런북
 │   └── security/       # OWASP Top 10 · API Security Top 10 · 공급망 보안 감사 리포트
@@ -107,14 +108,21 @@ make down
 .venv/bin/doc-repro replay repro_bundle.tar.gz
 ```
 
-### 3.4 Google Cloud Platform 서버리스 운영 배포 (Cloud Run v2 + 10달러 비용 게이트)
+### 3.4 Google Cloud Platform 서버리스 운영 배포 전략 (Cloud Run v2 카나리 · A/B 결합 + 10달러 비용 게이트)
 
+> 전체 설계 근거(1차 공식 출처 실시간 검증 링크 포함), 카나리·A/B 흐름, CNCF OpenFeature 피처 플래그 결합 규칙 및 직접 검증 명령은 **[`docs/DEPLOYMENT_STRATEGY.md`](docs/DEPLOYMENT_STRATEGY.md)**를 정본으로 삼습니다.
+
+- **배포 전략 (서버리스 카나리 `1% → 5% → 25% → 50%` + `50:50` A/B 테스트 + OpenFeature 2계층)**:
+  1. **공급망·사람 승인 게이트 선행**: `main` 병합 후 수동 실행([deploy.yml](.github/workflows/deploy.yml)) 시 `GitHub Environment: production` (`coralstay` 승인 필수)을 통과해야 하며, `Trivy 0-CVE` · `CycloneDX` 소프트웨어 자재 명세서 · 불변 `@sha256` 다이제스트 고정(`S14`) · `SLSA v1.0` 출처 증명을 거친 이미지만 배포합니다.
+  2. **0% 사전 검수 → `99:1` 카나리 개방**: 고정된 `coralstay/canary-rollout-lab` 엔진이 `media-orchestrator-gateway` (`ingress: all`, `session_affinity: true`)에서 워밍업 3회 + 읽기 전용 합성 프로브 15건(`/v1/health`, `/readyz`, `/v1/capabilities` × 5라운드, `S01` 맹목 승격 차단) + Zero Trust 인증 포함 `acceptance_check.py`를 모두 통과한 뒤 **`99% stable : 1% canary`**를 개방하고 120초 집중 관찰합니다. 실패 시 `prev-stable=100%`로 자동 롤백(`S11`)합니다.
+  3. **교차 리비전 상태 공유 (`S08`) · 고속 제어 · 30분 감시**: 카나리 중 신·구 리비전 간 작업 조회 404를 막기 위해 공유 `StoragePort` (`Google Cloud Storage`) 상태 폴백을 사용하며, [rollout-control.yml](.github/workflows/rollout-control.yml)으로 빌드 없이 10~20초 만에 `1% → 5% → 25% → 50%` 승격(`production` 승인) 또는 비상 롤백(`prev-stable=100%`)을 수행하고, [canary-watchdog.yml](.github/workflows/canary-watchdog.yml)이 30분마다 대조군(`stable`) 대비 이상을 감시해 자동 복구합니다.
+  4. **`50:50` A/B 테스트 정지 창 + CNCF OpenFeature**: `50%` 도달 후 즉시 `promote`하지 않고 동일 시간 창에서 `K_REVISION` 기준으로 A(`stable`) vs B(`canary`) 지표를 비교하거나, 다중 요청·재방문 단위 고정 배정이 필요할 때 내장 CNCF OpenFeature 단조 `SHA-256` 비율 버킷팅(`media_platform.feature_flags`)을 사용해 실험 후 `promote (100%)` 또는 `rollback`을 결정합니다.
 - **라이브 PDF 업로드 웹 UI**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/` (PDF 전용 업로드 · 포터블 마크다운 미리보기 · 4종 산출물 및 실패 번들 다운로드, 추가 클라우드 비용 0원)
 - **대화형 Swagger API 문서**: `https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/docs` (`asia-northeast3`, 전용 프로젝트 `media-orchestrator-coralstay`)
 - **프로토콜 및 보안**: 앞단 Google Frontend `HTTP/2` · `HTTP/3(Alt-Svc)`, Google Trust Services 공인 `X.509` 인증서, `HTTP`→`302`→`HTTPS` 자동 전환, `Strict-Transport-Security`(RFC 6797), Secret Manager 기반 Zero Trust 역할 분리 인증(`MEDIA_ORCH_AUTH_MODE=required`, `client` vs `admin` API 키 · `/metrics` 관리자 인증 필수), 업로드 본문 사전 차단 미들웨어(Cloud Run `30 MiB` 상한), 악성 PDF 검사 우회 차단(`403`), 분당 60회 슬라이딩 윈도우 요청 속도 제한(`429 Too Many Requests` · RFC 9457)
-- **최소 권한 인프라 및 자동 롤백**: Cloud Run 런타임 서비스 계정(`media-orchestrator-run`)과 GitHub Actions 배포자 서비스 계정(`media-orchestrator-deploy`) 분리, GCS 현행(90일)·구버전(30일) 자동 삭제, `deploy.yml` 배포 후 검수 실패 시 직전 리비전 자동 롤백
+- **최소 권한 인프라 및 자동 롤백**: Cloud Run 런타임 서비스 계정(`media-orchestrator-run`)과 GitHub Actions 배포자 서비스 계정(`media-orchestrator-deploy`) 분리, GCS 현행(90일)·구버전(30일) 자동 삭제, `deploy.yml`·`canary-watchdog.yml`·`rollout-control.yml` 3중 자동·수동 `prev-stable` 롤백
 - **운영 모드 경계(비용 제약에 따른 의도된 차이)**:
-  - **Cloud Run 월 10달러 서버리스 모드(`managed`)**: 산출물·원본 PDF는 `Google Cloud Storage`에 영구 저장되며, 작업 메타데이터는 추가 DB 고정비($10 초과)를 피하기 위해 컨테이너 내부 임시 SQLite(`/tmp/media_orch.db`)와 동시성 제한·좀비 회수·재시도 루프 포함 인라인 서브프로세스를 사용합니다(유휴 스케일 0 전환 시 작업 상태 이력은 초기화됨).
+  - **Cloud Run 월 10달러 서버리스 모드(`managed`)**: 산출물·원본 PDF와 카나리 교차 리비전 상태 폴백(`S08`)은 `Google Cloud Storage`에 저장되며, 작업 메타데이터는 추가 DB 고정비($10 초과)를 피하기 위해 컨테이너 내부 임시 SQLite(`/tmp/media_orch.db`)와 동시성 제한·좀비 회수·재시도 루프 포함 인라인 서브프로세스를 사용합니다(유휴 스케일 0 전환 시 로컬 작업 상태 이력은 초기화됨).
   - **온프레미스 · 가상머신 전체 스택(`docker-compose.yml` / `vm_compose`)**: `PostgreSQL 17` + `RabbitMQ 4` + `Redis 7` + `Celery`(Beat 좀비 회수·보존 정리 + `:9100/metrics`) + `MinIO` 영구 비동기 아키텍처로 동작합니다.
 - **3계층 월 10달러 비용 게이트**:
   1. Cloud Run 물리 상한(`min_instance_count=0`, `max_instance_count=1`, `cpu=1`, `memory=1Gi`, `cpu_idle=true`) — 유휴 시 컴퓨팅 비용 0원
@@ -162,6 +170,7 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 
 | 문서 | 내용 |
 | :--- | :--- |
+| [배포 전략 — 서버리스 카나리 배포 및 A/B 테스트 결합 명세 (`DEPLOYMENT_STRATEGY.md`)](docs/DEPLOYMENT_STRATEGY.md) | 카나리·A/B 결합 1차 공식 출처 검증 링크, Cloud Run 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, CNCF OpenFeature 피처 플래그, `production` 승인 게이트 및 10~20초 롤백 전략 정본 |
 | [손으로 타이핑하며 배우는 코드 학습 순서 가이드](docs/LEARNING_TYPING_GUIDE.md) | 의존성 0인 계약·코어부터 게이트웨이·워커·인프라까지 단계별 타이핑 순서와 검증 명령 |
 | [Python 9계층 테스트 & 아키텍처 피트니스 학습 가이드](docs/architecture/PYTHON_TESTING_AND_ARCHITECTURE_FITNESS.md) | Java(`JUnit`·`ArchUnit`·`Testcontainers`·`PIT`·`JaCoCo`) ↔ Python 9계층 테스트 설계 이유와 적용 기준 |
 | [API 표준(`HTTP/1.1·2·3`·`REST`·`Protobuf·gRPC`) & `STRIDE` 위협 모델](docs/architecture/API_STANDARDS_AND_STRIDE.md) | IETF RFC 9110~9114·9457·8288, 리처드슨 Level 3, 제로 트러스트 인증 분리, `DocumentEngineService` gRPC 및 STRIDE 방어표 |
