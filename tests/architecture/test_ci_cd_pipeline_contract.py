@@ -5,7 +5,7 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 워크플로 파일이 수동 편집이나 의존성 변경 과정에서 러너 드리프트(ubuntu-latest), 액션 구버전 회귀,
 #   보안·비용 게이트 누락, 주간 리포트 스케줄 깨짐으로 퇴행하는 것을 L2 아키텍처 테스트 단계에서 즉시 차단한다.
@@ -301,3 +301,25 @@ def test_workflow_referenced_scripts_exist_and_dependabot_covers_five_ecosystems
     assert k6_script.is_file(), "L7 k6 부하 테스트 스크립트가 누락되었습니다."
     k6_text = k6_script.read_text(encoding="utf-8")
     assert "thresholds" in k6_text and "/v1/documents" in k6_text
+
+
+@pytest.mark.arch
+def test_deployment_strategy_document_and_readme_link() -> None:
+    strategy_doc = REPO_ROOT / "docs" / "DEPLOYMENT_STRATEGY.md"
+    assert strategy_doc.is_file(), "docs/DEPLOYMENT_STRATEGY.md가 누락되었습니다."
+    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "docs/DEPLOYMENT_STRATEGY.md" in readme_text, (
+        "README.md에 docs/DEPLOYMENT_STRATEGY.md 링크가 명시되어야 합니다."
+    )
+    strategy_text = strategy_doc.read_text(encoding="utf-8")
+    for required_link in (
+        "https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration",
+        "https://docs.cloud.google.com/run/docs/configuring/session-affinity",
+        "https://docs.flagger.app/usage/deployment-strategies#a-b-testing",
+        "https://argo-rollouts.readthedocs.io/en/stable/features/experiment/",
+        "https://sre.google/workbook/canarying-releases/",
+        "https://github.com/spinnaker/kayenta",
+        "https://martinfowler.com/bliki/CanaryRelease.html",
+        "https://experimentguide.com/",
+    ):
+        assert required_link in strategy_text, f"DEPLOYMENT_STRATEGY.md 필수 1차 검증 링크 누락: {required_link}"
