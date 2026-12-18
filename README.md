@@ -8,7 +8,7 @@ created_date: '2026-12-08'
 updated_date: '2026-12-19'
 ---
 
-# media-orchestrator (Document AI Processing Backend)
+# media-orchestrator (Document AI Processing Backend · 진행중)
 
 PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 기업용 JSON·청크·품질 보고서로 변환하는 실무 수준 **문서 인공지능 처리 백엔드**입니다.
 
