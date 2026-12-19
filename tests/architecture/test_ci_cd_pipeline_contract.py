@@ -105,6 +105,8 @@ def test_canary_rollout_and_terraform_traffic_contract() -> None:
     assert "production" in str(deploy_wf["jobs"]["deploy-gcp"].get("environment") or "")
     for required in (
         "coralstay/canary-rollout-lab",
+        "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+        "set -euo pipefail",
         "deploy/rollout.json",
         "advance",
         "promote",
@@ -112,9 +114,17 @@ def test_canary_rollout_and_terraform_traffic_contract() -> None:
         "rollout-media-orchestrator",
     ):
         assert required in rollout_ctrl_text, f"rollout-control.yml 필수 제어 항목 누락: {required}"
+    assert rollout_ctrl_text.count("set -euo pipefail") >= 3, "rollout-control.yml 모든 제어 잡에 pipefail이 필요합니다."
 
     watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
-    for required in ("*/30 * * * *", "coralstay/canary-rollout-lab", "deploy/rollout.json", "observe"):
+    for required in (
+        "*/30 * * * *",
+        "coralstay/canary-rollout-lab",
+        "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+        "set -euo pipefail",
+        "deploy/rollout.json",
+        "observe",
+    ):
         assert required in watchdog_text, f"canary-watchdog.yml 필수 감시 항목 누락: {required}"
 
     tf_text = (REPO_ROOT / "deploy" / "gcp" / "main.tf").read_text(encoding="utf-8")

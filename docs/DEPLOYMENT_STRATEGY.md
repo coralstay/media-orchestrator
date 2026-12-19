@@ -63,7 +63,7 @@ flowchart TD
 | 항목 | 구성 값 · 계약 |
 | :--- | :--- |
 | **배포 대상 서비스** | `media-orchestrator-gateway` (`ingress: all`, `session_affinity: true`, 서울 리전 `asia-northeast3`) |
-| **고정 롤아웃 엔진** | `coralstay/canary-rollout-lab@a5539614c402d0f6f22ab72b8574348c93c4350f` (40자리 불변 커밋 고정) |
+| **고정 롤아웃 엔진** | `coralstay/canary-rollout-lab@2d801cc4d86bc4e79bd6151cab74896bca72e79c` (40자리 불변 커밋 고정) |
 | **사전 검증 (0% 트래픽)** | 불변 `@sha256` 검증(`S14`) → 워밍업 3회 + 읽기 전용 합성 프로브 3종(`/v1/health`, `/readyz`, `/v1/capabilities`) × 5라운드 = **15건**(`min_canary_requests: 15`, `S01` 맹목 승격 차단) + Zero Trust 인증 포함 `deploy/onprem/acceptance_check.py` (익명 `401` 차단 · 정상 PDF→`.pmd.md` 변환 · 악성 PDF `403` 차단) |
 | **기본 단계 · 관찰 시간** | `1% → 5% → 25% → 50%` · 개방·승격 직후 `soak_seconds: 120` 집중 관찰 |
 | **자동 중단·롤백 임계치** | 오류율 `> 2.0%` (또는 대조군 대비 `+1.5%p`, `25%` 이상 즉시 중단), 95번째 백분위수 지연 `> 3,000ms` (또는 대조군 `2배` 초과 & `250ms` 이상 회귀), 인스턴스 크래시 `> 0`, 합성 점검 실패 `> 0` |
