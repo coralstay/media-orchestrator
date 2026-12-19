@@ -26,10 +26,13 @@
     "references": "references/MANIFEST.md"
   },
   "readme_format": {
-    "files": ["README.md"],
+    "files": ["README.md", "docs/GUIDE.md"],
     "check_summary_card": true,
+    "check_sections": true,
+    "forbid_heading_emoji": true,
     "check_relative_links": true,
-    "check_tables": true
+    "check_tables": true,
+    "max_readme_lines": 220
   },
   "raw_collectors": [
     {

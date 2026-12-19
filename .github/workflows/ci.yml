@@ -43,7 +43,7 @@ jobs:
         run: python3 "$RUNNER_TEMP/source-header/source-header.py" lint --strict .
 
       - name: Enforce offline docsync v2 documentation consistency
-        uses: coralstay/docsync/actions/check@17c7ab6b540e650c17834e5ed2c6cdbbc7c23752 # v2.0.0
+        uses: coralstay/docsync/actions/check@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
 
   fast-gates:
     runs-on: ubuntu-24.04
