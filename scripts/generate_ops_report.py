@@ -6,13 +6,13 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 코드·빌드 검증(docs/reports/)만으로는 실운영 중인 Cloud Run 서비스의 가용성, TLS 인증서 만료 임박, 서울 리전 실시간 단가 변동, 의존성 취약점, 미병합 주간 풀 리퀘스트 적체를 추적할 수 없으므로 매주 기계 실측 운영 리포트를 파일로 남긴다.
 # [동작] 라이브 HTTP/TLS 프로브, scripts/live_pricing.py --json, 프론트엔드·백엔드 의존성 공급망, 주간 Git·GitHub 활동 4종 원시 JSON을 docs/ops-reports/raw/에 저장하고 SHA-256 해시와 1:1 대조되는 OPS_REPORT.md를 생성·검증한다.
 # [확인] tests/unit/test_ops_report.py 단위 테스트, python3 scripts/generate_ops_report.py --check, ruff check, actionlint, source-header lint로 검증한다.
 # [한계] 실시간 분 단위 알림과 실제 청구서 정산(부가세·변동 트래픽)은 Google Cloud Monitoring·Billing 콘솔이 정본이며, 오프라인 환경에서는 --preserve-missing으로 기존 검증된 원시 스냅샷을 보존한다.
-"""media-orchestrator 주간 서비스 운영 기계 리포트 생성·무결성 검증 CLI."""
+"""pdf-flow-server(구 media-orchestrator) 주간 서비스 운영 기계 리포트 생성·무결성 검증 CLI."""
 from __future__ import annotations
 
 import argparse
@@ -35,7 +35,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LICENSE = "AGPL-3.0-only"
-DEFAULT_REPOSITORY = "coralstay/media-orchestrator"
+DEFAULT_REPOSITORY = "coralstay/pdf-flow-server"
 DEFAULT_SERVICE_URL = "https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app"
 GENERATOR_PROGRAM_PATH = "scripts/generate_ops_report.py"
 GENERATOR_WORKFLOW_PATH = ".github/workflows/weekly-ops-report.yml"

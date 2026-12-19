@@ -1,16 +1,16 @@
 ---
 title: cicd-and-code-review-guide
-description: media-orchestrator 지속적 통합·배포 파이프라인, 보안·비용 게이트, 매주 월요일 기계 실측 리포트 및 개인 구독 기반 GitHub Copilot 코드 리뷰 동작 방식 운영 가이드
+description: pdf-flow-server(구 media-orchestrator) 지속적 통합·배포 파이프라인, 보안·비용 게이트, 매주 월요일 기계 실측 리포트 및 개인 구독 기반 GitHub Copilot 코드 리뷰 동작 방식 운영 가이드
 authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-17'
+updated_date: '2026-12-19'
 ---
 
-# 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`media-orchestrator`)
+# 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`pdf-flow-server`)
 
-이 문서는 `media-orchestrator` 저장소에 구성된 모든 `GitHub Actions` 워크플로, 폐쇄망 대응 `.gitlab-ci.yml`, `Dependabot` 정책, 그리고 매주 월요일 자동 실행되는 기계 실측 리포트와 `GitHub Copilot(깃허브 코파일럿)` 파일 기반 코드 리뷰의 동작 원리와 운영 절차를 정리합니다.
+이 문서는 `pdf-flow-server`(구 `media-orchestrator`) 저장소에 구성된 모든 `GitHub Actions` 워크플로, 폐쇄망 대응 `.gitlab-ci.yml`, `Dependabot` 정책, 그리고 매주 월요일 자동 실행되는 기계 실측 리포트와 `GitHub Copilot(깃허브 코파일럿)` 파일 기반 코드 리뷰의 동작 원리와 운영 절차를 정리합니다.
 
 ---
 

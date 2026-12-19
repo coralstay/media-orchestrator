@@ -1,6 +1,6 @@
 ---
 title: applied-tools-and-cli-inventory
-description: media-orchestrator 저장소에 실제로 적용된 인프라·보안·비용·품질 검증 도구, 실행 위치(CI·Makefile·Git 훅), 로컬 실행 명령 및 미적용 도구 사유 총정리
+description: pdf-flow-server(구 media-orchestrator) 저장소에 실제로 적용된 인프라·보안·비용·품질 검증 도구, 실행 위치(CI·Makefile·Git 훅), 로컬 실행 명령 및 미적용 도구 사유 총정리
 authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
@@ -8,7 +8,7 @@ created_date: '2026-12-19'
 updated_date: '2026-12-19'
 ---
 
-# 적용 도구 및 명령줄 인터페이스(CLI) 인벤토리 (`media-orchestrator`)
+# 적용 도구 및 명령줄 인터페이스(CLI) 인벤토리 (`pdf-flow-server`)
 
 이 문서는 `media-orchestrator` 저장소에 **실제로 연결되어 동작하는 모든 검증·보안·비용·품질 도구**를 한눈에 다시 찾아볼 수 있도록 정리한 기준표입니다. 각 도구가 어떤 `GitHub Actions` 워크플로·`Makefile`·`Git` 훅에서 실행되는지, 로컬에서 어떤 명령으로 재실행하는지, 그리고 왜 일부 도구는 의도적으로 넣지 않았는지 함께 기록합니다.
 
@@ -81,7 +81,7 @@ make k8s-validate
 make deploy-status
 
 # 7. 원격 Terraform 상태 읽기 전용 드리프트 즉시 수동 실행 (GitHub Actions)
-gh workflow run drift-check.yml -R coralstay/media-orchestrator --ref main
+gh workflow run drift-check.yml -R coralstay/pdf-flow-server --ref main
 ```
 
 ---

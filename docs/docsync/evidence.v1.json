@@ -92,7 +92,7 @@
       "source": "collected"
     }
   ],
-  "facts_sha256": "c58d4d093b5bca3f63830dcdfc04f8b62c5dddaabed1220cb158c65b383cea10",
-  "repository": "coralstay/media-orchestrator",
+  "facts_sha256": "3eae7fdaf4abc1b664445ed1ce705600712d9cba49bb84d90752d98cd90ad70c",
+  "repository": "coralstay/pdf-flow-server",
   "schema_version": 1
 }

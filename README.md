@@ -1,6 +1,6 @@
 ---
-title: media-orchestrator
-description: 크라우드웍스 Document AI 백엔드 실무 수준 — 순수 문서 처리 코어, FastAPI 게이트웨이, Celery·RabbitMQ·Redis·PostgreSQL 비동기 파이프라인, 포터블 마크다운(.pmd.md), 9계층 테스트 및 온프레미스·GPU·GCP 배포 저장소
+title: pdf-flow-server
+description: 비동기 PDF → 포터블 마크다운 변환 서버(구 media-orchestrator) — 순수 문서 처리 코어, FastAPI 게이트웨이, Celery·RabbitMQ·Redis·PostgreSQL 비동기 파이프라인, 포터블 마크다운(.pmd.md), 9계층 테스트 및 온프레미스·GPU·GCP 배포 저장소
 authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
@@ -8,9 +8,12 @@ created_date: '2026-12-08'
 updated_date: '2026-12-19'
 ---
 
-# media-orchestrator (Document AI Processing Backend · 진행중)
+# pdf-flow-server (비동기 PDF 변환 서버 · 구 `media-orchestrator`)
 
-PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 기업용 JSON·청크·품질 보고서로 변환하는 실무 수준 **문서 인공지능 처리 백엔드**입니다.
+PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 구조화 JSON·청크·품질 보고서로 변환하는 **비동기 문서 변환·수집 서버**입니다.
+
+> **[저장소 명칭 및 무중단 인프라 안내]**
+> 이 저장소는 기존 `coralstay/media-orchestrator`에서 실체(PDF 문서 변환 서버)에 맞게 **`coralstay/pdf-flow-server`**로 명칭을 변경했습니다. 실행 중인 `Google Cloud Platform` 프로젝트(`media-orchestrator-coralstay`), `Cloud Run` 서비스(`media-orchestrator-gateway`), 내부 Python 패키지 식별자는 무중단 운영을 위해 기존 인프라 ID를 유지하며, 향후 핵심 문서 변환 코어는 독립 규격·엔진 저장소(`pdf-flow-markdown`) 검증 완료 후 버전 고정 의존성으로 교체할 예정입니다.
 
 [![검증 체계](docs/badges/verification.svg)](docs/docsync/VERIFICATION.md)
 [![커버리지](docs/badges/coverage.svg)](docs/docsync/VERIFICATION.md)
@@ -57,7 +60,7 @@ flowchart LR
 ## 2. 디렉터리 구조
 
 ```text
-media-orchestrator/
+pdf-flow-server/
 ├── contracts/          # 도메인 공통 Pydantic v2 계약, Protocol Buffers(.proto) 및 커밋된 OpenAPI 3.1 스펙
 ├── document-core/      # 웹·큐·DB 무의존 순수 문서 처리 코어 및 오프라인 doc-repro CLI
 ├── platform/           # PostgreSQL 11개 테이블(SQLAlchemy+Alembic), MinIO/GCS 스토리지, structlog/Prometheus

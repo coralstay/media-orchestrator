@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "repository": "coralstay/media-orchestrator",
+  "repository": "coralstay/pdf-flow-server",
   "mode": "service",
   "facts_output": "docs/docsync/facts.v1.json",
   "evidence_output": "docs/docsync/evidence.v1.json",
