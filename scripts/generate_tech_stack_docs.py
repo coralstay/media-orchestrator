@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -829,19 +831,51 @@ def _validate_oss_slice_content(url: str, lines: list[str], start_n: int, end_n:
     return url, True, f"200 OK (raw {line_count} lines, L{start_n}-L{end_n})"
 
 
-def _check_github_blob(url: str, match: re.Match[str], headers: dict[str, str], timeout: float) -> tuple[str, bool, str]:
+_HOST_LOCKS_GUARD = threading.Lock()
+_HOST_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _get_host_lock(host: str) -> threading.Lock:
+    with _HOST_LOCKS_GUARD:
+        lock = _HOST_LOCKS.get(host)
+        if lock is None:
+            lock = threading.Lock()
+            _HOST_LOCKS[host] = lock
+        return lock
+
+
+def _request_headers(url: str) -> dict[str, str]:
+    headers = {"User-Agent": "coralstay-tech-stack-verifier/1.0 (+https://github.com/coralstay)"}
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token and host in ("github.com", "raw.githubusercontent.com", "api.github.com"):
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _check_github_blob(url: str, match: re.Match[str], timeout: float) -> tuple[str, bool, str]:
     raw_url = (
         f"https://raw.githubusercontent.com/{match.group('owner')}/"
         f"{match.group('repo')}/{match.group('ref')}/{match.group('path')}"
     )
-    req = urllib.request.Request(raw_url, headers=headers, method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-            lines = resp.read().decode("utf-8", errors="replace").splitlines()
-    except urllib.error.HTTPError as exc:
-        return url, False, f"raw HTTP {exc.code}"
-    except Exception as exc:
-        return url, False, f"raw 오류: {exc}"
+    headers = _request_headers(raw_url)
+    host_lock = _get_host_lock("raw.githubusercontent.com")
+    lines: list[str] | None = None
+    for attempt in range(3):
+        req = urllib.request.Request(raw_url, headers=headers, method="GET")
+        try:
+            with host_lock, urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+                lines = resp.read().decode("utf-8", errors="replace").splitlines()
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 503) and attempt < 2:
+                time.sleep(_retry_delay_seconds(exc, attempt))
+                continue
+            return url, False, f"raw HTTP {exc.code}"
+        except Exception as exc:
+            return url, False, f"raw 오류: {exc}"
+    if lines is None:
+        return url, False, "raw 요청 실패"
     start_n = int(match.group("start") or 1)
     end_n = int(match.group("end") or start_n)
     return _validate_oss_slice_content(url, lines, start_n, end_n)
@@ -859,11 +893,11 @@ def _html_has_fragment(html: str, fragment: str) -> bool:
     return False
 
 
-def _retry_delay_seconds(exc: urllib.error.HTTPError) -> float:
+def _retry_delay_seconds(exc: urllib.error.HTTPError, attempt: int = 0) -> float:
     header = exc.headers.get("Retry-After") if exc.headers else None
     if header and header.strip().isdigit():
-        return max(1.0, min(5.0, float(header.strip())))
-    return 2.0
+        return max(1.0, min(8.0, float(header.strip())))
+    return 2.0 if attempt == 0 else 5.0
 
 
 def _try_http_method(
@@ -873,10 +907,11 @@ def _try_http_method(
     timeout: float,
     fragment: str,
 ) -> tuple[str, tuple[str, bool, str] | None]:
-    for attempt in range(2):
+    host_lock = _get_host_lock((urllib.parse.urlparse(url).hostname or "").lower())
+    for attempt in range(3):
         req = urllib.request.Request(url, headers=headers, method=method)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+            with host_lock, urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
                 code = int(resp.status)
                 if not (200 <= code < 400):
                     return "done", (url, False, f"HTTP {code} ({method})")
@@ -886,8 +921,8 @@ def _try_http_method(
                         return "done", (url, False, f"HTML 내 #{fragment} 앵커 없음 (최종 URL: {resp.geturl()})")
                 return "done", (url, True, f"{code} ({method})")
         except urllib.error.HTTPError as exc:
-            if exc.code in (429, 503) and attempt == 0:
-                time.sleep(_retry_delay_seconds(exc))
+            if exc.code in (429, 503) and attempt < 2:
+                time.sleep(_retry_delay_seconds(exc, attempt))
                 continue
             if method == "HEAD" and exc.code in (403, 405, 501):
                 return "fallback", None
@@ -920,11 +955,10 @@ def _check_single_target(target: tuple[str, bool], timeout: float = 15.0) -> tup
     url, check_fragment = target
     if urllib.parse.urlparse(url).scheme != "https":
         return url, False, "HTTPS 스킴 아님"
-    headers = {"User-Agent": "coralstay-tech-stack-verifier/1.0"}
     blob_match = GITHUB_BLOB_RE.match(url)
     if blob_match and blob_match.group("start"):
-        return _check_github_blob(url, blob_match, headers, timeout)
-    return _check_http_url(url, headers, timeout, check_fragment=check_fragment)
+        return _check_github_blob(url, blob_match, timeout)
+    return _check_http_url(url, _request_headers(url), timeout, check_fragment=check_fragment)
 
 
 def verify_links(catalog: dict[str, Any], workers: int = 12) -> tuple[int, list[tuple[str, str]]]:
@@ -991,6 +1025,37 @@ def _apply_pinned_ref_sync(catalog: dict[str, Any], catalog_path: Path, repo_roo
     return 0
 
 
+def _partition_link_failures(
+    failures: list[tuple[str, str]],
+    warn_on_rate_limit: bool,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    if not warn_on_rate_limit:
+        return failures, []
+    hard: list[tuple[str, str]] = []
+    warned: list[tuple[str, str]] = []
+    for url, detail in failures:
+        if "HTTP 429" in detail:
+            warned.append((url, detail))
+        else:
+            hard.append((url, detail))
+    return hard, warned
+
+
+def _run_verify_links(catalog: dict[str, Any], warn_on_rate_limit: bool) -> int:
+    total, failures = verify_links(catalog)
+    hard_failures, rate_limited = _partition_link_failures(failures, warn_on_rate_limit)
+    for url, detail in rate_limited:
+        print(f"[tech-stack] LINK WARN (rate-limited): {url} -> {detail}")
+    if hard_failures:
+        for url, detail in hard_failures:
+            print(f"[tech-stack] LINK FAIL: {url} -> {detail}", file=sys.stderr)
+        print(f"[tech-stack] FAIL: {len(hard_failures)}/{total} 링크 검증 실패", file=sys.stderr)
+        return 1
+    suffix = f" (외부 속도 제한 경고 {len(rate_limited)}건)" if rate_limited else ""
+    print(f"[tech-stack] LINKS PASS: {total - len(rate_limited)}/{total} 외부 공식 문서·HTML 앵커 및 오픈소스 코드 슬라이스 실측 통과{suffix}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="기술 스택 정본 기반 마크다운 허브 생성·검증 도구")
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG, help="catalog.json 경로")
@@ -1003,6 +1068,11 @@ def main(argv: list[str] | None = None) -> int:
         help="워크플로·설정 파일의 고정 커밋 해시를 catalog.json에 자동 동기화한 뒤 문서를 재생성",
     )
     parser.add_argument("--verify-links", action="store_true", help="외부 공식 문서 HTTP 200·HTML #앵커 및 오픈소스 코드 슬라이스 실측")
+    parser.add_argument(
+        "--warn-on-rate-limit",
+        action="store_true",
+        help="재시도 후에도 남는 외부 HTTP 429 속도 제한은 경고로 기록하고 404·앵커 누락·코드 슬라이스 결함만 실패 처리",
+    )
     args = parser.parse_args(argv)
 
     if not args.catalog.is_file():
@@ -1024,13 +1094,7 @@ def main(argv: list[str] | None = None) -> int:
         return rc
 
     if args.verify_links:
-        total, failures = verify_links(catalog)
-        if failures:
-            for url, detail in failures:
-                print(f"[tech-stack] LINK FAIL: {url} -> {detail}", file=sys.stderr)
-            print(f"[tech-stack] FAIL: {len(failures)}/{total} 링크 검증 실패", file=sys.stderr)
-            return 1
-        print(f"[tech-stack] LINKS PASS: {total}/{total} 외부 공식 문서·HTML 앵커 및 오픈소스 코드 슬라이스 실측 통과")
+        return _run_verify_links(catalog, args.warn_on_rate_limit)
 
     return 0
 

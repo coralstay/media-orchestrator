@@ -37,6 +37,8 @@ jobs:
 
       - name: Run offline contract check and live external link verification
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           {
@@ -45,7 +47,7 @@ jobs:
             echo '```text'
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
-          python3 scripts/generate_tech_stack_docs.py --check --verify-links 2>&1 | tee /tmp/tech-stack-verify.log
+          python3 scripts/generate_tech_stack_docs.py --check --verify-links --warn-on-rate-limit 2>&1 | tee /tmp/tech-stack-verify.log
           status="${PIPESTATUS[0]}"
           set -e
           cat /tmp/tech-stack-verify.log >> "$GITHUB_STEP_SUMMARY"

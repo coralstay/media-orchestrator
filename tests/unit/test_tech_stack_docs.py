@@ -300,6 +300,24 @@ def test_pinned_ref_sources_catches_drift_and_sync_flag_repairs_it(tmp_path: Pat
 
 
 @pytest.mark.unit
+def test_partition_link_failures_separates_rate_limit_warnings_from_hard_errors() -> None:
+    from scripts import generate_tech_stack_docs as tech_mod
+
+    mixed = [
+        ("https://docs.vllm.ai/en/latest/", "HTTP 429"),
+        ("https://example.org/broken", "HTTP 404"),
+        ("https://example.org/doc#missing", "HTML 내 #missing 앵커 없음"),
+    ]
+    hard_strict, warned_strict = tech_mod._partition_link_failures(mixed, warn_on_rate_limit=False)
+    assert len(hard_strict) == 3
+    assert warned_strict == []
+
+    hard_warn, warned = tech_mod._partition_link_failures(mixed, warn_on_rate_limit=True)
+    assert len(warned) == 1
+    assert len(hard_warn) == 2
+
+
+@pytest.mark.unit
 def test_committed_repository_catalog_passes_check() -> None:
     from scripts import generate_tech_stack_docs as tech_mod
 
