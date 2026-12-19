@@ -16,17 +16,17 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 
 ## 목차
 
-- [GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions-gitlab-ci-폐쇄망-미러-ubuntu-2404-40자-sha-고정-11개-워크플로-gitlab-ciyml)
+- [GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--gitlab-ci-폐쇄망-미러-ubuntu-2404--40자-sha-고정--11개-워크플로--gitlab-ciyml)
 - [TFLint (`0.64.0` — Terraform 정적 분석 린터 (CI))](#tflint-0640)
-- [Checkov & Trivy (`Checkov v12 (3.3.10) · Trivy v0.74.0 (Action v0.36.0)` — IaC · Dockerfile · K8s · 컨테이너 CVE 정적 보안 게이트 (CI/CD))](#checkov-trivy-checkov-v12-3310-trivy-v0740-action-v0360)
-- [Infracost & 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + scripts/cost_guard.py` — 클라우드 FinOps 월 $10 상한 게이트 (CI))](#infracost-비용-가드레일-cli-v2240-v01047-scriptscost_guardpy)
+- [Checkov & Trivy (`Checkov v12 (3.3.10) · Trivy v0.74.0 (Action v0.36.0)` — IaC · Dockerfile · K8s · 컨테이너 CVE 정적 보안 게이트 (CI/CD))](#checkov--trivy-checkov-v12-3310--trivy-v0740-action-v0360)
+- [Infracost & 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + scripts/cost_guard.py` — 클라우드 FinOps 월 $10 상한 게이트 (CI))](#infracost--비용-가드레일-cli-v2240--v01047--scriptscost_guardpy)
 - [kubeconform (`v0.8.0` — Kubernetes 매니페스트 JSON Schema 검증기 (CI))](#kubeconform-v080)
-- [Gitleaks · actionlint(+ShellCheck) · source-header (`gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121` — 비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅))](#gitleaks-actionlintshellcheck-source-header-gitleaks-v8301-actionlint-v1712-source-header-e3b8c121)
-- [SonarQube Community & Dependabot (`sonarqube:community · scanner 11 · Dependabot v2` — 정적 품질 게이트 · 주간 의존성 자동 패치 (CI))](#sonarqube-community-dependabot-sonarqubecommunity-scanner-11-dependabot-v2)
-- [Ruff (Bandit S 포함) · mypy · vulture (`Ruff 0.17.7 · mypy 2.5.0 · vulture` — Python 정적 분석 · 보안 SAST · 타입 검사 · 죽은 코드 탐지 (CI))](#ruff-bandit-s-포함-mypy-vulture-ruff-0177-mypy-250-vulture)
-- [pytest · Hypothesis · coverage.py · mut-audit (`pytest 9.2.0 · Hypothesis 6.173.2 · coverage 7.18.0 · mut-audit` — Python 9계층 테스트 피라미드 · 커버리지 · 변이 테스트 (CI))](#pytest-hypothesis-coveragepy-mut-audit-pytest-920-hypothesis-61732-coverage-7180-mut-audit)
+- [Gitleaks · actionlint(+ShellCheck) · source-header (`gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121` — 비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅))](#gitleaks--actionlintshellcheck--source-header-gitleaks-v8301--actionlint-v1712--source-header-e3b8c121)
+- [SonarQube Community & Dependabot (`sonarqube:community · scanner 11 · Dependabot v2` — 정적 품질 게이트 · 주간 의존성 자동 패치 (CI))](#sonarqube-community--dependabot-sonarqubecommunity--scanner-11--dependabot-v2)
+- [Ruff (Bandit S 포함) · mypy · vulture (`Ruff 0.17.7 · mypy 2.5.0 · vulture` — Python 정적 분석 · 보안 SAST · 타입 검사 · 죽은 코드 탐지 (CI))](#ruff-bandit-s-포함--mypy--vulture-ruff-0177--mypy-250--vulture)
+- [pytest · Hypothesis · coverage.py · mut-audit (`pytest 9.2.0 · Hypothesis 6.173.2 · coverage 7.18.0 · mut-audit` — Python 9계층 테스트 피라미드 · 커버리지 · 변이 테스트 (CI))](#pytest--hypothesis--coveragepy--mut-audit-pytest-920--hypothesis-61732--coverage-7180--mut-audit)
 - [Grafana k6 (`k6 (L7 비기능 부하 벤치마크)` — 성능 · 부하 벤치마크)](#grafana-k6-k6-l7-비기능-부하-벤치마크)
-- [OpenTelemetry Python · Prometheus · Alertmanager · structlog (`OTEL 1.46.1 · prometheus-client 0.26.0 · Prom 3.2.1 · structlog 26.1.0` — 관측성 · 메트릭 · 경보 · 구조화 로깅)](#opentelemetry-python-prometheus-alertmanager-structlog-otel-1461-prometheus-client-0260-prom-321-structlog-2610)
+- [OpenTelemetry Python · Prometheus · Alertmanager · structlog (`OTEL 1.46.1 · prometheus-client 0.26.0 · Prom 3.2.1 · structlog 26.1.0` — 관측성 · 메트릭 · 경보 · 구조화 로깅)](#opentelemetry-python--prometheus--alertmanager--structlog-otel-1461--prometheus-client-0260--prom-321--structlog-2610)
 
 ---
 
@@ -175,7 +175,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 ## Gitleaks · actionlint(+ShellCheck) · source-header (`gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121`)
 
 - **분류 · 역할**: `비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅)` — 커밋·푸시·CI 전 구간 비밀 유출 차단, 워크플로 YAML·내장 셸 검증, 파일 머리 YAML·4절 주석 강제
-- **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/checks.md](https://github.com/rhysd/actionlint/blob/main/docs/checks.md)
+- **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/usage.md](https://github.com/rhysd/actionlint/blob/main/docs/usage.md)
 - **오픈소스 저장소 (고정 기준 `v8.30.1`)**: [https://github.com/gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)
 
 ### 우리 저장소 사용 위치

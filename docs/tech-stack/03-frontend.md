@@ -19,8 +19,8 @@ Vite, React 19, TypeScript 6, Vitest & Testing Library, Node.js 24
 - [Vite (`6.4.6 (@vitejs/plugin-react 4.7.0)` — 프론트엔드 번들러 · 개발 서버)](#vite-646-vitejsplugin-react-470)
 - [React (`19.3.1` — UI 컴포넌트 런타임)](#react-1931)
 - [TypeScript (`6.0.3` — 정적 타입 시스템)](#typescript-603)
-- [Vitest & Testing Library (`Vitest 5.1.2 · @testing-library/react 16.3.3` — 프론트엔드 단위 · 슬라이스 테스트)](#vitest-testing-library-vitest-512-testing-libraryreact-1633)
-- [Node.js 24 & npm 11 (`24 (node:24-alpine · npm 11.19)` — 프론트엔드 빌드 · 공급망 감사 런타임)](#nodejs-24-npm-11-24-node24-alpine-npm-1119)
+- [Vitest & Testing Library (`Vitest 5.1.2 · @testing-library/react 16.3.3` — 프론트엔드 단위 · 슬라이스 테스트)](#vitest--testing-library-vitest-512--testing-libraryreact-1633)
+- [Node.js 24 & npm 11 (`24 (node:24-alpine · npm 11.19)` — 프론트엔드 빌드 · 공급망 감사 런타임)](#nodejs-24--npm-11-24-node24-alpine--npm-1119)
 
 ---
 
@@ -160,4 +160,5 @@ Vite, React 19, TypeScript 6, Vitest & Testing Library, Node.js 24
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
+| **Node.js Web Streams ReadableStream 구현 (readablestream.js)** | [소스 코드 보기](https://github.com/nodejs/node/blob/v24.0.0/lib/internal/webstreams/readablestream.js#L243-L273) | Node.js 24 내장 WHATWG Web Streams ReadableStream 상태 머신과 백프레셔 큐 초기화 원리 |
 | **npm CLI Audit 커맨드 구현 (audit.js)** | [소스 코드 보기](https://github.com/npm/cli/blob/libnpmpack-v8.0.6/lib/commands/audit.js#L8-L38) | 잠금 트리를 npm 취약점 권고 API와 대조해 HIGH/CRITICAL 발견 시 실패 반환 |
