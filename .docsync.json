@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repository": "coralstay/pdf-flow-server",
-  "mode": "service",
+  "project_type": "web_service",
   "facts_output": "docs/docsync/facts.v1.json",
   "evidence_output": "docs/docsync/evidence.v1.json",
   "verification_doc": "docs/docsync/VERIFICATION.md",
@@ -10,12 +10,26 @@
     "docs/reports/VERIFICATION_REPORT.md",
     "docs/ops-reports/OPS_REPORT.md"
   ],
-  "live_code": {
-    "pyproject_files": ["pyproject.toml"],
-    "package_json_files": ["frontend/package.json"],
-    "tech_stack_catalog": "docs/tech-stack/catalog.json",
-    "makefile_path": "Makefile",
-    "workflow_dir": ".github/workflows"
+  "documents": {
+    "architecture": "docs/architecture/ARCHITECTURE_DECISIONS.md",
+    "database": "docs/architecture/DATABASE_3NF_DESIGN.md",
+    "api": "docs/architecture/API_STANDARDS_AND_STRIDE.md",
+    "deployment": "docs/DEPLOYMENT_STRATEGY.md",
+    "cicd": "docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md",
+    "runbook": "docs/operations/INCIDENT_RUNBOOK.md",
+    "security": "docs/security/OWASP_SECURITY_AUDIT.md",
+    "tech_stack": "docs/tech-stack/README.md",
+    "docs_index": "docs/",
+    "verification": "docs/docsync/VERIFICATION.md",
+    "ops_report": "docs/ops-reports/OPS_REPORT.md",
+    "weekly_review": "docs/reviews/LATEST.md",
+    "references": "references/MANIFEST.md"
+  },
+  "readme_format": {
+    "files": ["README.md"],
+    "check_summary_card": true,
+    "check_relative_links": true,
+    "check_tables": true
   },
   "raw_collectors": [
     {
@@ -106,11 +120,7 @@
       "bindings": {
         "verification.summary": {
           "kind": "block",
-          "template": "> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`{overall_status}`** · `pytest {snapshots.pytest_l1_l4.metrics.passed}/{snapshots.pytest_l1_l4.metrics.tests}` · 커버리지 `줄 {snapshots.coverage_l9.metrics.line_percent}% / 분기 {snapshots.coverage_l9.metrics.branch_percent}% / 종합 {snapshots.coverage_l9.metrics.combined_percent}%` · 변이 `{snapshots.mutation_l8.metrics.score_percent}% ({snapshots.mutation_l8.metrics.killed}/{snapshots.mutation_l8.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` · 기술 스택 `{live_code.tech_stack.tech_count}종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)"
-        },
-        "tech.count": {
-          "kind": "inline",
-          "template": "`{live_code.tech_stack.tech_count}종`"
+          "template": "> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`{overall_status}`** · `pytest {snapshots.pytest_l1_l4.metrics.passed}/{snapshots.pytest_l1_l4.metrics.tests}` · 커버리지 `줄 {snapshots.coverage_l9.metrics.line_percent}% / 분기 {snapshots.coverage_l9.metrics.branch_percent}% / 종합 {snapshots.coverage_l9.metrics.combined_percent}%` · 변이 `{snapshots.mutation_l8.metrics.score_percent}% ({snapshots.mutation_l8.metrics.killed}/{snapshots.mutation_l8.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)"
         }
       }
     }
@@ -134,25 +144,5 @@
       "value_template": "{snapshots.mutation_l8.metrics.score_percent}% ({snapshots.mutation_l8.metrics.killed}/{snapshots.mutation_l8.metrics.total_mutants})",
       "color": "#6e56cf"
     }
-  ],
-  "claim_lint": {
-    "files": ["README.md"],
-    "check_relative_links": true,
-    "check_make_targets": true,
-    "check_format_spec": true,
-    "numeric_claims": [
-      {
-        "id": "tech_stack_count",
-        "subject": "관측성",
-        "fact_key": "live_code.tech_stack.tech_count",
-        "mode": "exact"
-      },
-      {
-        "id": "typescript_version",
-        "subject": "TypeScript",
-        "fact_key": "live_code.npm.typescript",
-        "mode": "version_major_minor"
-      }
-    ]
-  }
+  ]
 }
