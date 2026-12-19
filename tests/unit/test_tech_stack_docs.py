@@ -248,6 +248,58 @@ def test_oss_slice_quality_and_html_fragment_checks() -> None:
 
 
 @pytest.mark.unit
+def test_pinned_ref_sources_catches_drift_and_sync_flag_repairs_it(tmp_path: Path) -> None:
+    from scripts import generate_tech_stack_docs as tech_mod
+
+    old_sha = "a" * 40
+    new_sha = "b" * 40
+    (tmp_path / "app.py").write_text("print('ok')\n", encoding="utf-8")
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "ci.yml").write_text(f"repository: fastapi/fastapi\nref: {new_sha}\n", encoding="utf-8")
+    tech_dir = tmp_path / "docs" / "tech-stack"
+    tech_dir.mkdir(parents=True)
+
+    cat = _sample_catalog()
+    tech = cat["technologies"][0]
+    tech["version"] = f"pinned SHA {old_sha[:12]}"
+    tech["oss_ref"] = old_sha
+    tech["official_doc_topics"][0]["url"] = f"https://github.com/fastapi/fastapi/blob/{old_sha}/README.md"
+    tech["oss_traces"][0]["url"] = f"https://github.com/fastapi/fastapi/blob/{old_sha}/fastapi/app.py#L10-L20"
+    tech["pinned_ref_sources"] = [
+        {
+            "path": ".github/workflows/ci.yml",
+            "pattern": r"repository:\s*fastapi/fastapi\s*\n\s*ref:\s*([0-9a-f]{40})",
+        }
+    ]
+    errs = tech_mod.validate_catalog(cat, tmp_path, tech_dir)
+    assert any("oss_ref" in e and "불일치" in e for e in errs)
+    assert any("단축 해시" in e for e in errs)
+    assert any("official_doc_topics" in e and "불일치" in e for e in errs)
+    assert any("oss_traces" in e and "불일치" in e for e in errs)
+
+    catalog_path = tech_dir / "catalog.json"
+    catalog_path.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
+    rc = tech_mod.main(
+        [
+            "--catalog",
+            str(catalog_path),
+            "--out-dir",
+            str(tech_dir),
+            "--repo-root",
+            str(tmp_path),
+            "--sync-pinned-refs",
+        ]
+    )
+    assert rc == 0
+    synced = json.loads(catalog_path.read_text(encoding="utf-8"))
+    assert synced["technologies"][0]["oss_ref"] == new_sha
+    assert new_sha[:12] in synced["technologies"][0]["version"]
+    assert new_sha in synced["technologies"][0]["oss_traces"][0]["url"]
+    assert tech_mod.validate_catalog(synced, tmp_path, tech_dir) == []
+
+
+@pytest.mark.unit
 def test_committed_repository_catalog_passes_check() -> None:
     from scripts import generate_tech_stack_docs as tech_mod
 
