@@ -1,6 +1,6 @@
 ---
 title: media-orchestrator 기술 스택 추적 — 05. 지속적 통합(CI) · 보안 · 품질 · 관측성
-description: 'GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog'
+description: 'GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, docsync, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog'
 authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
@@ -12,25 +12,26 @@ updated_date: '2026-12-19'
 
 > 상위 지도: [`docs/tech-stack/README.md`](README.md) · 단일 정본: [`catalog.json`](catalog.json)
 
-GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog
+GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, docsync, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog
 
 ## 목차
 
-- [GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions-gitlab-ci-폐쇄망-미러-ubuntu-2404-40자-sha-고정-11개-워크플로-gitlab-ciyml)
+- [GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로 + .gitlab-ci.yml` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--gitlab-ci-폐쇄망-미러-ubuntu-2404--40자-sha-고정--12개-워크플로--gitlab-ciyml)
 - [TFLint (`0.64.0` — Terraform 정적 분석 린터 (CI))](#tflint-0640)
-- [Checkov & Trivy (`Checkov v12 (3.3.10) · Trivy v0.74.0 (Action v0.36.0)` — IaC · Dockerfile · K8s · 컨테이너 CVE 정적 보안 게이트 (CI/CD))](#checkov-trivy-checkov-v12-3310-trivy-v0740-action-v0360)
-- [Infracost & 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + scripts/cost_guard.py` — 클라우드 FinOps 월 $10 상한 게이트 (CI))](#infracost-비용-가드레일-cli-v2240-v01047-scriptscost_guardpy)
+- [Checkov & Trivy (`Checkov v12 (3.3.10) · Trivy v0.74.0 (Action v0.36.0)` — IaC · Dockerfile · K8s · 컨테이너 CVE 정적 보안 게이트 (CI/CD))](#checkov--trivy-checkov-v12-3310--trivy-v0740-action-v0360)
+- [Infracost & 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + scripts/cost_guard.py` — 클라우드 FinOps 월 $10 상한 게이트 (CI))](#infracost--비용-가드레일-cli-v2240--v01047--scriptscost_guardpy)
 - [kubeconform (`v0.8.0` — Kubernetes 매니페스트 JSON Schema 검증기 (CI))](#kubeconform-v080)
-- [Gitleaks · actionlint(+ShellCheck) · source-header (`gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121` — 비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅))](#gitleaks-actionlintshellcheck-source-header-gitleaks-v8301-actionlint-v1712-source-header-e3b8c121)
-- [SonarQube Community & Dependabot (`sonarqube:community · scanner 11 · Dependabot v2` — 정적 품질 게이트 · 주간 의존성 자동 패치 (CI))](#sonarqube-community-dependabot-sonarqubecommunity-scanner-11-dependabot-v2)
-- [Ruff (Bandit S 포함) · mypy · vulture (`Ruff 0.17.7 · mypy 2.5.0 · vulture` — Python 정적 분석 · 보안 SAST · 타입 검사 · 죽은 코드 탐지 (CI))](#ruff-bandit-s-포함-mypy-vulture-ruff-0177-mypy-250-vulture)
-- [pytest · Hypothesis · coverage.py · mut-audit (`pytest 9.2.0 · Hypothesis 6.173.2 · coverage 7.18.0 · mut-audit` — Python 9계층 테스트 피라미드 · 커버리지 · 변이 테스트 (CI))](#pytest-hypothesis-coveragepy-mut-audit-pytest-920-hypothesis-61732-coverage-7180-mut-audit)
+- [Gitleaks · actionlint(+ShellCheck) · source-header (`gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121` — 비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅))](#gitleaks--actionlintshellcheck--source-header-gitleaks-v8301--actionlint-v1712--source-header-e3b8c121)
+- [SonarQube Community & Dependabot (`sonarqube:community · scanner 11 · Dependabot v2` — 정적 품질 게이트 · 주간 의존성 자동 패치 (CI))](#sonarqube-community--dependabot-sonarqubecommunity--scanner-11--dependabot-v2)
+- [Ruff (Bandit S 포함) · mypy · vulture (`Ruff 0.17.7 · mypy 2.5.0 · vulture` — Python 정적 분석 · 보안 SAST · 타입 검사 · 죽은 코드 탐지 (CI))](#ruff-bandit-s-포함--mypy--vulture-ruff-0177--mypy-250--vulture)
+- [pytest · Hypothesis · coverage.py · mut-audit (`pytest 9.2.0 · Hypothesis 6.173.2 · coverage 7.18.0 · mut-audit` — Python 9계층 테스트 피라미드 · 커버리지 · 변이 테스트 (CI))](#pytest--hypothesis--coveragepy--mut-audit-pytest-920--hypothesis-61732--coverage-7180--mut-audit)
 - [Grafana k6 (`k6 (L7 비기능 부하 벤치마크)` — 성능 · 부하 벤치마크)](#grafana-k6-k6-l7-비기능-부하-벤치마크)
-- [OpenTelemetry Python · Prometheus · Alertmanager · structlog (`OTEL 1.46.1 · prometheus-client 0.26.0 · Prom 3.2.1 · structlog 26.1.0` — 관측성 · 메트릭 · 경보 · 구조화 로깅)](#opentelemetry-python-prometheus-alertmanager-structlog-otel-1461-prometheus-client-0260-prom-321-structlog-2610)
+- [OpenTelemetry Python · Prometheus · Alertmanager · structlog (`OTEL 1.46.1 · prometheus-client 0.26.0 · Prom 3.2.1 · structlog 26.1.0` — 관측성 · 메트릭 · 경보 · 구조화 로깅)](#opentelemetry-python--prometheus--alertmanager--structlog-otel-1461--prometheus-client-0260--prom-321--structlog-2610)
+- [docsync (`v1.0.2 (pinned SHA 4988408391cb)` — 오프라인 결정론적 문서일치·슬롯 주입·SVG 배지·산문 주장 린터 (CI · 로컬 CLI))](#docsync-v102-pinned-sha-4988408391cb)
 
 ---
 
-## GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml`)
+## GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로 + .gitlab-ci.yml`)
 
 - **분류 · 역할**: `지속적 통합 · 지속적 배포 오케스트레이션` — 재사용 가능한 5잡 CI, 보안·비용·드리프트·주간 리포트 자동화, 폐쇄망 GitLab Runner 3단계 미러
 - **공식 문서 루트**: [https://docs.github.com/en/actions](https://docs.github.com/en/actions)
@@ -43,6 +44,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | source-header, fast-gates, frontend, coverage, integration-and-e2e 5잡 재사용 CI |
 | [`.gitlab-ci.yml`](../../.gitlab-ci.yml) | 온프레미스·폐쇄망 GitLab Runner용 린트·테스트·프론트엔드·SAST 미러 |
 | [`tests/architecture/test_ci_cd_pipeline_contract.py`](../../tests/architecture/test_ci_cd_pipeline_contract.py) | ubuntu-24.04·40자 SHA 고정·permissions·timeout-minutes 계약 자동 감사 |
+| [`.github/workflows/weekly-tech-stack-link-check.yml`](../../.github/workflows/weekly-tech-stack-link-check.yml) | 매주 월요일 09:45 KST 기술 스택 공식 문서·HTML 앵커·오픈소스 코드 슬라이스 자동 실측 |
 
 ### 공식 문서 세부 기술 절
 
@@ -175,7 +177,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 ## Gitleaks · actionlint(+ShellCheck) · source-header (`gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121`)
 
 - **분류 · 역할**: `비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅)` — 커밋·푸시·CI 전 구간 비밀 유출 차단, 워크플로 YAML·내장 셸 검증, 파일 머리 YAML·4절 주석 강제
-- **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/checks.md](https://github.com/rhysd/actionlint/blob/main/docs/checks.md)
+- **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/usage.md](https://github.com/rhysd/actionlint/blob/main/docs/usage.md)
 - **오픈소스 저장소 (고정 기준 `v8.30.1`)**: [https://github.com/gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)
 
 ### 우리 저장소 사용 위치
@@ -361,3 +363,33 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 | **prometheus-client MetricWrapperBase (metrics.py)** | [소스 코드 보기](https://github.com/prometheus/client_python/blob/v0.27.0/prometheus_client/metrics.py#L65-L95) | Counter/Gauge/Histogram의 레이블 차원과 멀티프로세스 스레드 안전 값 갱신을 구현 |
 | **Alertmanager Dispatcher.Run() 경보 그룹화 (dispatch.go)** | [소스 코드 보기](https://github.com/prometheus/alertmanager/blob/v0.35.1/dispatch/dispatch.go#L159-L189) | 유사 경보를 그룹화하고 group_wait/repeat_interval에 따라 알림 폭풍을 억제 |
 | **structlog.configure() 파이프라인 설정 (_config.py)** | [소스 코드 보기](https://github.com/hynek/structlog/blob/41cbe4d57059553215429c03c0b879a4a1c0cdef/src/structlog/_config.py#L205-L235) | 컨텍스트 바인딩·마스킹·JSON 렌더러 프로세서 체인을 전역 로거 팩토리에 조립 |
+
+---
+
+## docsync (`v1.0.2 (pinned SHA 4988408391cb)`)
+
+- **분류 · 역할**: `오프라인 결정론적 문서일치·슬롯 주입·SVG 배지·산문 주장 린터 (CI · 로컬 CLI)` — 실시간 매니페스트·원시 리포트 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입, 오프라인 WCAG SVG 배지 생성 및 산문 드리프트 차단
+- **공식 문서 루트**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
+- **오픈소스 저장소 (고정 기준 `4988408391cbbab2b49b7a5d0297f81b1262a35f`)**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
+
+### 우리 저장소 사용 위치
+
+| 파일 경로 | 적용 내용 |
+| :--- | :--- |
+| [`.docsync.json`](../../.docsync.json) | 선언적 수집기·마커 슬롯·오프라인 배지·산문 주장 린트 규칙 매니페스트 |
+| [`Makefile`](../../Makefile) | docsync-sync 및 docsync-check 로컬 검증 타깃 |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | fast-gates 잡 내 40자리 커밋 해시 고정 복합 액션으로 오프라인 문서일치 게이트 강제 |
+
+### 공식 문서 세부 기술 절
+
+| 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
+| :--- | :--- | :--- |
+| **docsync 표준 문서 포맷 · 2-평면 사실 원장 · 목적별 README 5대 아키타입 규격** | [바로가기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docs/DOCUMENT_FORMAT_SPEC.md) | facts.v1.json과 evidence.v1.json 2-평면 원장, 2중 마커 슬롯, .legacy 아카이브 및 목적별 README 아키타입을 정본으로 정의 |
+| **docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격** | [바로가기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/LICENSE-OUTPUT-GRANT.md) | AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 프로세스 외 격리 실행 |
+
+### 오픈소스 구현 원리 · 예시 추적
+
+| 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
+| :--- | :--- | :--- |
+| **docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docsync_core/commands.py#L142-L179) | live_code와 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링 |
+| **docsync_core/commands.py::run_check 오프라인 무결성·슬롯·주장 검증기** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docsync_core/commands.py#L195-L223) | 원시 파일 재파싱 무결성·본문 1:1 일치·슬롯 누락/드리프트·배지·산문 주장을 오프라인 <5초로 검증 |

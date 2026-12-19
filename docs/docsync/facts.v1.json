@@ -65,7 +65,7 @@
     },
     "tech_stack": {
       "domain_count": 5,
-      "tech_count": 46
+      "tech_count": 47
     },
     "workflow_pins": {
       "actions/attest-build-provenance": [
