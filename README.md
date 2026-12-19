@@ -10,6 +10,8 @@ updated_date: '2026-12-19'
 
 # media-orchestrator (Document AI Processing Backend · 진행중)
 
+PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 기업용 JSON·청크·품질 보고서로 변환하는 실무 수준 **문서 인공지능 처리 백엔드**입니다.
+
 [![검증 체계](docs/badges/verification.svg)](docs/docsync/VERIFICATION.md)
 [![커버리지](docs/badges/coverage.svg)](docs/docsync/VERIFICATION.md)
 [![변이 테스트](docs/badges/mutation.svg)](docs/docsync/VERIFICATION.md)
@@ -17,8 +19,6 @@ updated_date: '2026-12-19'
 <!-- docsync:start id="verification.summary" -->
 > **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`PASS`** · `pytest 93/93` · 커버리지 `줄 88.55% / 분기 72.85% / 종합 85.38%` · 변이 `86.07% (105/122)` · `Vitest 11/11` · 기술 스택 `46종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)
 <!-- docsync:end id="verification.summary" -->
-
-PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 기업용 JSON·청크·품질 보고서로 변환하는 실무 수준 **문서 인공지능 처리 백엔드**입니다.
 
 도메인 분리형 구조(`Option A`: 공유 HTTP 게이트웨이 `/v1/documents/*` 활성 + `/v1/images/*` 예약)를 채택하며, 순수 문서 처리 코어(`document-core`)는 형제 저장소 `coralstay/doctree@dd5ffdc`에서 검증된 핵심 파이프라인을 이식하고 Linux·서버·보안 운영 환경에 맞게 고도화했습니다(`THIRD_PARTY_NOTICES.md`).
 
