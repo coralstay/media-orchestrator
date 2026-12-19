@@ -17,13 +17,13 @@ Google Cloud Run, Artifact Registry, Secret Manager, Cloud Billing, Terraform 1.
 ## 목차
 
 - [Google Cloud Run (v2) (`Cloud Run v2 (hashicorp/google 6.50.0)` — 서버리스 컨테이너 런타임 (CD 타깃))](#google-cloud-run-v2-cloud-run-v2-hashicorpgoogle-6500)
-- [Google Artifact Registry · Secret Manager · Billing Budget (`hashicorp/google 6.50.0 · Billing Catalog API v1` — 클라우드 레지스트리 · 비밀 관리 · 비용 예산)](#google-artifact-registry-secret-manager-billing-budget-hashicorpgoogle-6500-billing-catalog-api-v1)
-- [Terraform (IaC · Test · Check · Drift) (`1.16.0 (hashicorp/google 6.50.0 잠금)` — 코드형 인프라 (Infrastructure as Code))](#terraform-iac-test-check-drift-1160-hashicorpgoogle-6500-잠금)
-- [Docker & Docker Compose (온프레미스 · 폐쇄망 번들) (`Dockerfile 1.7 · Compose v5` — 컨테이너 패키징 · 온프레미스 오케스트레이션)](#docker-docker-compose-온프레미스-폐쇄망-번들-dockerfile-17-compose-v5)
-- [Kubernetes & Kustomize (`K8s apps/v1 · Kustomize v1beta1` — 온프레미스 컨테이너 오케스트레이션)](#kubernetes-kustomize-k8s-appsv1-kustomize-v1beta1)
-- [Caddy (온프레미스 엣지 리버스 프록시) (`Caddy v2 (HTTP/1.1 · HTTP/2 · HTTP/3 QUIC)` — 엣지 리버스 프록시 · 자동 TLS)](#caddy-온프레미스-엣지-리버스-프록시-caddy-v2-http11-http2-http3-quic)
-- [Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab) (`pinned SHA a5539614c402` — 점진적 배포 · S08 상태 공유 · 자동 롤백)](#progressive-delivery-canarya-b-rollout-canary-rollout-lab-pinned-sha-a5539614c402)
-- [Workload Identity Federation · CycloneDX SBOM · SLSA v1.0 (`auth v3 · CycloneDX 1.6 · attest-build-provenance v4` — CD 무키 인증 · 공급망 무결성 증명)](#workload-identity-federation-cyclonedx-sbom-slsa-v10-auth-v3-cyclonedx-16-attest-build-provenance-v4)
+- [Google Artifact Registry · Secret Manager · Billing Budget (`hashicorp/google 6.50.0 · Billing Catalog API v1` — 클라우드 레지스트리 · 비밀 관리 · 비용 예산)](#google-artifact-registry--secret-manager--billing-budget-hashicorpgoogle-6500--billing-catalog-api-v1)
+- [Terraform (IaC · Test · Check · Drift) (`1.16.0 (hashicorp/google 6.50.0 잠금)` — 코드형 인프라 (Infrastructure as Code))](#terraform-iac--test--check--drift-1160-hashicorpgoogle-6500-잠금)
+- [Docker & Docker Compose (온프레미스 · 폐쇄망 번들) (`Dockerfile 1.7 · Compose v5` — 컨테이너 패키징 · 온프레미스 오케스트레이션)](#docker--docker-compose-온프레미스--폐쇄망-번들-dockerfile-17--compose-v5)
+- [Kubernetes & Kustomize (`K8s apps/v1 · Kustomize v1beta1` — 온프레미스 컨테이너 오케스트레이션)](#kubernetes--kustomize-k8s-appsv1--kustomize-v1beta1)
+- [Caddy (온프레미스 엣지 리버스 프록시) (`Caddy v2 (HTTP/1.1 · HTTP/2 · HTTP/3 QUIC)` — 엣지 리버스 프록시 · 자동 TLS)](#caddy-온프레미스-엣지-리버스-프록시-caddy-v2-http11--http2--http3-quic)
+- [Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab) (`pinned SHA a5539614c402` — 점진적 배포 · S08 상태 공유 · 자동 롤백)](#progressive-delivery--canarya-b-rollout-canary-rollout-lab-pinned-sha-a5539614c402)
+- [Workload Identity Federation · CycloneDX SBOM · SLSA v1.0 (`auth v3 · CycloneDX 1.6 · attest-build-provenance v4` — CD 무키 인증 · 공급망 무결성 증명)](#workload-identity-federation--cyclonedx-sbom--slsa-v10-auth-v3--cyclonedx-16--attest-build-provenance-v4)
 
 ---
 
@@ -236,7 +236,7 @@ Google Cloud Run, Artifact Registry, Secret Manager, Cloud Billing, Terraform 1.
 ## Workload Identity Federation · CycloneDX SBOM · SLSA v1.0 (`auth v3 · CycloneDX 1.6 · attest-build-provenance v4`)
 
 - **분류 · 역할**: `CD 무키 인증 · 공급망 무결성 증명` — 무키 OIDC GCP 인증(main 브랜치 잠금), 릴리스 컨테이너 CycloneDX SBOM 생성, @sha256 SLSA v1.0 출처 증명
-- **공식 문서 루트**: [https://slsa.dev/spec/v1.0/provenance](https://slsa.dev/spec/v1.0/provenance)
+- **공식 문서 루트**: [https://slsa.dev/spec/v1.0/](https://slsa.dev/spec/v1.0/)
 - **오픈소스 저장소 (고정 기준 `v4.2.2`)**: [https://github.com/actions/attest-build-provenance](https://github.com/actions/attest-build-provenance)
 
 ### 우리 저장소 사용 위치

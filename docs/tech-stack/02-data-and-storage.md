@@ -20,9 +20,9 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic, psycopg 3, SQLite WAL, MinIO(S3), Google
 - [SQLAlchemy (`2.1.10 (2.0 API)` — Python ORM · DB 추상화 계층)](#sqlalchemy-2110-20-api)
 - [Alembic (`1.20.1` — SQLAlchemy 스키마 마이그레이션)](#alembic-1201)
 - [psycopg 3 (`3.3.10 (psycopg[binary])` — PostgreSQL DBAPI 드라이버)](#psycopg-3-3310-psycopgbinary)
-- [SQLite (WAL 모드 · 서버리스 경량 메타 저장소) (`Python 3.14 내장 sqlite3 (3.48+)` — 임베디드 관계형 데이터베이스 (Cloud Run $0 모드))](#sqlite-wal-모드-서버리스-경량-메타-저장소-python-314-내장-sqlite3-348)
-- [MinIO & minio-py (S3 호환 스토리지) (`minio-py 7.2.20 · MinIO 컨테이너` — 온프레미스 객체 스토리지)](#minio-minio-py-s3-호환-스토리지-minio-py-7220-minio-컨테이너)
-- [Google Cloud Storage & google-cloud-storage (`google-cloud-storage 3.18.1` — 클라우드 객체 스토리지 · 카나리 공유 상태 · tfstate)](#google-cloud-storage-google-cloud-storage-google-cloud-storage-3181)
+- [SQLite (WAL 모드 · 서버리스 경량 메타 저장소) (`Python 3.14 내장 sqlite3 (3.48+)` — 임베디드 관계형 데이터베이스 (Cloud Run $0 모드))](#sqlite-wal-모드--서버리스-경량-메타-저장소-python-314-내장-sqlite3-348)
+- [MinIO & minio-py (S3 호환 스토리지) (`minio-py 7.2.20 · MinIO 컨테이너` — 온프레미스 객체 스토리지)](#minio--minio-py-s3-호환-스토리지-minio-py-7220--minio-컨테이너)
+- [Google Cloud Storage & google-cloud-storage (`google-cloud-storage 3.18.1` — 클라우드 객체 스토리지 · 카나리 공유 상태 · tfstate)](#google-cloud-storage--google-cloud-storage-google-cloud-storage-3181)
 
 ---
 
@@ -143,7 +143,7 @@ PostgreSQL 17, SQLAlchemy 2.0, Alembic, psycopg 3, SQLite WAL, MinIO(S3), Google
 ## SQLite (WAL 모드 · 서버리스 경량 메타 저장소) (`Python 3.14 내장 sqlite3 (3.48+)`)
 
 - **분류 · 역할**: `임베디드 관계형 데이터베이스 (Cloud Run $0 모드)` — Cloud Run 서버리스 $0 운영 모드에서 유료 Cloud SQL 대신 WAL + busy_timeout + RLock 동시성 보호 메타 DB 제공
-- **공식 문서 루트**: [https://www.sqlite.org/wal.html](https://www.sqlite.org/wal.html)
+- **공식 문서 루트**: [https://www.sqlite.org/docs.html](https://www.sqlite.org/docs.html)
 - **오픈소스 저장소 (고정 기준 `version-3.48.0`)**: [https://github.com/sqlite/sqlite](https://github.com/sqlite/sqlite)
 
 ### 우리 저장소 사용 위치

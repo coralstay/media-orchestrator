@@ -24,6 +24,20 @@
       "path": "../architecture/ARCHITECTURE_DECISIONS.md"
     }
   ],
+  "manifest_coverage": {
+    "gradle_files": [],
+    "pyproject_files": [
+      "pyproject.toml"
+    ],
+    "package_json_files": [
+      "frontend/package.json"
+    ],
+    "workflow_dir": ".github/workflows",
+    "terraform_dirs": [
+      "deploy/gcp"
+    ],
+    "ignore": {}
+  },
   "domains": [
     {
       "id": "01-core-and-pipeline",
@@ -142,7 +156,12 @@
           "url": "https://github.com/astral-sh/uv/blob/0.14.0/crates/uv-resolver/src/resolver/mod.rs#L122-L152",
           "principle": "Rust 기반 PubGrub 충돌 구동 버전 해석기로 전이 의존성 그래프를 밀리초 단위로 해석"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "astral-sh/setup-uv"
+        ]
+      }
     },
     {
       "id": "fastapi",
@@ -195,7 +214,12 @@
           "url": "https://github.com/fastapi/fastapi/blob/0.168.0/fastapi/dependencies/utils.py#L338-L368",
           "principle": "get_dependant()가 함수 시그니처를 재귀 검사해 Dependant 의존 그래프를 구축"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "fastapi"
+        ]
+      }
     },
     {
       "id": "uvicorn",
@@ -230,7 +254,12 @@
           "url": "https://github.com/Kludex/uvicorn/blob/e6a0beeff64f1ebb94f68d98069b1e8d37045827/uvicorn/server.py#L68-L98",
           "principle": "시그널 핸들러·lifespan startup/shutdown·소켓 리스닝 및 우아한 연결 드레인을 관리"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "uvicorn"
+        ]
+      }
     },
     {
       "id": "pydantic",
@@ -274,7 +303,13 @@
           "url": "https://github.com/pydantic/pydantic/blob/fbe42e12864312cf95ffb1592f943d1778306e4d/pydantic/main.py#L127-L157",
           "principle": "타입 어노테이션과 ConfigDict를 pydantic-core SchemaValidator로 컴파일"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "pydantic",
+          "pydantic-settings"
+        ]
+      }
     },
     {
       "id": "pymupdf",
@@ -309,7 +344,12 @@
           "url": "https://github.com/pymupdf/PyMuPDF/blob/53cac511b60249ebbdc7c23211e8620d74de0938/src/__init__.py#L2870-L2900",
           "principle": "MuPDF fz_document 수명주기·페이지 로드·암호화 검증을 감싸는 Python 래퍼"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "pymupdf"
+        ]
+      }
     },
     {
       "id": "pypdf",
@@ -344,7 +384,12 @@
           "url": "https://github.com/py-pdf/pypdf/blob/0ccd760ca8c547a8ca745936a6da4f99fea0aaf9/pypdf/_reader.py#L96-L126",
           "principle": "xref 테이블·트레일러·페이지 트리를 지연 로딩으로 해석하는 리더 구현"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "pypdf"
+        ]
+      }
     },
     {
       "id": "celery",
@@ -388,7 +433,12 @@
           "url": "https://github.com/celery/celery/blob/0e500e09c40ad4fde502b5f3c9c45914fcee4e5c/celery/app/base.py#L376-L406",
           "principle": "send_task() 직렬화·라우팅·작업 레지스트리 등록을 담당하는 애플리케이션 객체"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "celery"
+        ]
+      }
     },
     {
       "id": "kombu-rabbitmq",
@@ -480,7 +530,12 @@
           "url": "https://github.com/redis/redis-py/blob/6f5fd041a58faacd3156c79d802c277ef1252dd4/redis/lock.py#L14-L44",
           "principle": "토큰 비교 후 삭제(Lua 스크립트)로 타 워커의 잠금을 오삭제하지 않도록 보호하는 참조 패턴"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "redis"
+        ]
+      }
     },
     {
       "id": "httpx",
@@ -519,7 +574,12 @@
           "url": "https://github.com/encode/httpx/blob/0.29.0/httpx/_client.py#L594-L624",
           "principle": "커넥션 풀·리다이렉트·인증·타임아웃을 Transport.handle_request()로 위임하는 동기 클라이언트"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "httpx"
+        ]
+      }
     },
     {
       "id": "grpc-protobuf-py",
@@ -563,7 +623,15 @@
           "url": "https://github.com/protocolbuffers/protobuf/blob/v37.0/python/google/protobuf/message.py#L41-L71",
           "principle": "SerializeToString/ParseFromString 바이너리 직렬화 인터페이스를 정의하는 기반 클래스"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "grpcio",
+          "grpcio-health-checking",
+          "grpcio-tools",
+          "protobuf"
+        ]
+      }
     },
     {
       "id": "openfeature-python",
@@ -611,7 +679,12 @@
           "url": "https://github.com/open-feature/python-sdk/blob/v0.11.0/openfeature/hook/__init__.py#L35-L65",
           "principle": "플래그 평가 전후에 텔레메트리·감사 로그를 횡단 주입하는 훅 인터페이스"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "openfeature-sdk"
+        ]
+      }
     },
     {
       "id": "vllm-gpu",
@@ -646,9 +719,9 @@
       ],
       "oss_traces": [
         {
-          "label": "vLLM OpenAI 호환 API 서버 진입점 (api_server.py)",
-          "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/entrypoints/openai/api_server.py#L1-L31",
-          "principle": "FastAPI 기반 OpenAI chat/completions 엔드포인트를 연속 배칭 엔진에 연결"
+          "label": "vLLM OpenAI 호환 FastAPI 앱 빌더 (launchers/app.py)",
+          "url": "https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/entrypoints/launchers/app.py#L19-L56",
+          "principle": "FastAPI 앱 생성·lifespan 연결·OpenAI 호환 API 라우터 및 플러그인 훅 등록 파이프라인"
         }
       ]
     },
@@ -659,7 +732,7 @@
       "version": "psutil 7.2.2 · PyYAML 6.0.4 · python-multipart 0.0.34",
       "category": "자원 계측 · 포터블 마크다운 파싱 · 멀티파트 스트림",
       "role": "단계별 RSS 메모리 실측, .pmd.md YAML 머리말 안전 파싱(safe_load), 256KiB 청크 제한 PDF 멀티파트 수신",
-      "official_doc_root": "https://psutil.readthedocs.io/en/latest/",
+      "official_doc_root": "https://psutil.io/",
       "oss_repo": "https://github.com/giampaolo/psutil",
       "oss_ref": "6cd3813ef66d6f71b7cad24f8d2a731b5a2ee50c",
       "used_in": [
@@ -679,7 +752,7 @@
       "official_doc_topics": [
         {
           "topic": "psutil 프로세스 메모리 계측 (memory_info)",
-          "url": "https://psutil.readthedocs.io/en/latest/#psutil.Process.memory_info",
+          "url": "https://psutil.io/api/#psutil.Process.memory_info",
           "principle": "OS procfs/mach API를 크로스플랫폼 추상화해 워커 OOM 임계치 감시 지표 수집"
         },
         {
@@ -704,7 +777,14 @@
           "url": "https://github.com/Kludex/python-multipart/blob/0.0.37/python_multipart/multipart.py#L1051-L1081",
           "principle": "경계(boundary) 토큰을 스트리밍 상태로 분할 파싱해 대용량 PDF 업로드 메모리 폭주 방지"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "psutil",
+          "pyyaml",
+          "python-multipart"
+        ]
+      }
     },
     {
       "id": "postgresql-17",
@@ -797,7 +877,12 @@
           "url": "https://github.com/sqlalchemy/sqlalchemy/blob/9a038afe71595aa9904de946baec8d10ff50a0a6/lib/sqlalchemy/pool/impl.py#L44-L74",
           "principle": "pool_size·max_overflow·pool_pre_ping 생존 확인으로 끊어진 DB 소켓을 자동 복구"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "sqlalchemy"
+        ]
+      }
     },
     {
       "id": "alembic",
@@ -836,7 +921,12 @@
           "url": "https://github.com/sqlalchemy/alembic/blob/412137ea52cd446ddfb97acdc6f68380eaa9b5e7/alembic/runtime/migration.py#L79-L109",
           "principle": "트랜잭션 경계·alembic_version 갱신·DDL dialect 방언 실행을 조율하는 코어 컨텍스트"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "alembic"
+        ]
+      }
     },
     {
       "id": "psycopg-3",
@@ -871,7 +961,12 @@
           "url": "https://github.com/psycopg/psycopg/blob/62c5298de4f683c55d852efe5479904b8a449e12/psycopg/psycopg/connection.py#L60-L90",
           "principle": "libpq 상태 머신과 트랜잭션 컨텍스트 매니저를 캡슐화하는 DBAPI 2.0 연결 구현"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "psycopg"
+        ]
+      }
     },
     {
       "id": "sqlite-wal",
@@ -880,7 +975,7 @@
       "version": "Python 3.14 내장 sqlite3 (3.48+)",
       "category": "임베디드 관계형 데이터베이스 (Cloud Run $0 모드)",
       "role": "Cloud Run 서버리스 $0 운영 모드에서 유료 Cloud SQL 대신 WAL + busy_timeout + RLock 동시성 보호 메타 DB 제공",
-      "official_doc_root": "https://www.sqlite.org/wal.html",
+      "official_doc_root": "https://www.sqlite.org/docs.html",
       "oss_repo": "https://github.com/sqlite/sqlite",
       "oss_ref": "version-3.48.0",
       "used_in": [
@@ -950,7 +1045,12 @@
           "url": "https://github.com/minio/minio/blob/RELEASE.2025-10-15T17-29-55Z/cmd/object-handlers.go#L1793-L1823",
           "principle": "S3 PUT 요청을 검증하고 삭제 코딩(Erasure Coding) 스토리지 레이어에 원자적으로 기록"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "minio"
+        ]
+      }
     },
     {
       "id": "google-cloud-storage",
@@ -999,7 +1099,12 @@
           "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/storage/resource_storage_bucket.go#L70-L100",
           "principle": "버킷 수명주기 규칙·공개 차단·버전 관리를 선언적으로 프로비저닝"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "google-cloud-storage"
+        ]
+      }
     },
     {
       "id": "vite",
@@ -1034,7 +1139,13 @@
           "url": "https://github.com/vitejs/vite/blob/v8.4.4/packages/vite/src/node/build.ts#L575-L605",
           "principle": "플러그인 파이프라인을 구성하고 Rollup 번들러를 호출해 정적 dist 산출물을 생성"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "vite",
+          "@vitejs/plugin-react"
+        ]
+      }
     },
     {
       "id": "react-19-mo",
@@ -1077,7 +1188,15 @@
           "url": "https://github.com/facebook/react/blob/v19.0.0/packages/react/src/ReactHooks.js#L114-L144",
           "principle": "컴포넌트 커밋 단계 이후 비동기 구독과 정리(cleanup) 함수를 예약하는 코어 훅"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "react",
+          "react-dom",
+          "@types/react",
+          "@types/react-dom"
+        ]
+      }
     },
     {
       "id": "typescript-mo",
@@ -1116,7 +1235,12 @@
           "url": "https://github.com/microsoft/TypeScript/blob/v5.7.2/src/compiler/checker.ts#L1470-L1500",
           "principle": "AST 심볼 해석·유니언 타입 좁히기·제네릭 추론을 수행하는 컴파일러 타입 검사기"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "typescript"
+        ]
+      }
     },
     {
       "id": "vitest-mo",
@@ -1160,7 +1284,15 @@
           "url": "https://github.com/testing-library/react-testing-library/blob/v16.3.3/src/pure.js#L238-L268",
           "principle": "jsdom 컨테이너 마운트·접근성 쿼리 바인딩·테스트 후 자동 cleanup 수행"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "vitest",
+          "@testing-library/react",
+          "@testing-library/jest-dom",
+          "jsdom"
+        ]
+      }
     },
     {
       "id": "nodejs-24-mo",
@@ -1191,11 +1323,21 @@
       ],
       "oss_traces": [
         {
+          "label": "Node.js Web Streams ReadableStream 구현 (readablestream.js)",
+          "url": "https://github.com/nodejs/node/blob/v24.0.0/lib/internal/webstreams/readablestream.js#L243-L273",
+          "principle": "Node.js 24 내장 WHATWG Web Streams ReadableStream 상태 머신과 백프레셔 큐 초기화 원리"
+        },
+        {
           "label": "npm CLI Audit 커맨드 구현 (audit.js)",
           "url": "https://github.com/npm/cli/blob/libnpmpack-v8.0.6/lib/commands/audit.js#L8-L38",
           "principle": "잠금 트리를 npm 취약점 권고 API와 대조해 HIGH/CRITICAL 발견 시 실패 반환"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "actions/setup-node"
+        ]
+      }
     },
     {
       "id": "google-cloud-run-mo",
@@ -1239,7 +1381,15 @@
           "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/cloudrunv2/resource_cloud_run_v2_service.go#L96-L126",
           "principle": "리비전 템플릿·스케일링·프로브·Secret Manager 환경 변수를 Cloud Run v2 API로 관리"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "google-github-actions/setup-gcloud"
+        ],
+        "terraform_providers": [
+          "hashicorp/google"
+        ]
+      }
     },
     {
       "id": "google-ar-secret-billing-mo",
@@ -1346,7 +1496,12 @@
           "url": "https://github.com/hashicorp/terraform/blob/b32cc59736f35b2498b267aa683ae043cbb05a59/internal/terraform/node_check.go#L153-L183",
           "principle": "인프라 플랜 완료 후 연속 불변식 assert를 평가하는 그래프 노드"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "hashicorp/setup-terraform"
+        ]
+      }
     },
     {
       "id": "docker-compose-mo",
@@ -1526,7 +1681,7 @@
       "version": "auth v3 · CycloneDX 1.6 · attest-build-provenance v4",
       "category": "CD 무키 인증 · 공급망 무결성 증명",
       "role": "무키 OIDC GCP 인증(main 브랜치 잠금), 릴리스 컨테이너 CycloneDX SBOM 생성, @sha256 SLSA v1.0 출처 증명",
-      "official_doc_root": "https://slsa.dev/spec/v1.0/provenance",
+      "official_doc_root": "https://slsa.dev/spec/v1.0/",
       "oss_repo": "https://github.com/actions/attest-build-provenance",
       "oss_ref": "v4.2.2",
       "used_in": [
@@ -1576,7 +1731,13 @@
           "url": "https://github.com/actions/attest-build-provenance/blob/v4.2.2/action.yml#L1-L36",
           "principle": "컨테이너 @sha256 다이제스트에 Sigstore 서명 SLSA v1.0 증명서를 바인딩"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "google-github-actions/auth",
+          "actions/attest-build-provenance"
+        ]
+      }
     },
     {
       "id": "github-actions-mo",
@@ -1620,7 +1781,16 @@
           "url": "https://github.com/actions/create-github-app-token/blob/f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/action.yml#L1-L31",
           "principle": "주간 리포트 PR 자동화에 1시간 최소 권한 토큰 발급"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "actions/checkout",
+          "actions/create-github-app-token",
+          "actions/download-artifact",
+          "actions/upload-artifact",
+          "github/codeql-action/upload-sarif"
+        ]
+      }
     },
     {
       "id": "tflint-mo",
@@ -1659,7 +1829,12 @@
           "url": "https://github.com/terraform-linters/tflint/blob/v0.64.0/tflint/runner.go#L42-L72",
           "principle": "HCL 모듈을 파싱하고 규칙 플러그인에 평가 컨텍스트를 제공"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "terraform-linters/setup-tflint"
+        ]
+      }
     },
     {
       "id": "checkov-trivy-mo",
@@ -1708,7 +1883,13 @@
           "url": "https://github.com/aquasecurity/trivy/blob/4cdb2db63d52cfb5f6c9199e2d08196f2bb9dc77/pkg/misconf/scanner.go#L148-L178",
           "principle": "선언형 인프라 설정을 Rego 정책으로 정적 평가하는 스캐너 코어"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "bridgecrewio/checkov-action",
+          "aquasecurity/trivy-action"
+        ]
+      }
     },
     {
       "id": "infracost-mo",
@@ -1747,7 +1928,12 @@
           "url": "https://github.com/infracost/infracost/blob/v0.10.47/internal/prices/prices.go#L45-L75",
           "principle": "Terraform 리소스별 비용 컴포넌트를 클라우드 요율표와 매칭해 월간 추정치 산정"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "infracost/actions/setup"
+        ]
+      }
     },
     {
       "id": "kubeconform",
@@ -1791,7 +1977,7 @@
       "version": "gitleaks v8.30.1 · actionlint v1.7.12 · source-header e3b8c121",
       "category": "비밀 유출 · 워크플로 · 4절 주석 계약 게이트 (CI · Git 훅)",
       "role": "커밋·푸시·CI 전 구간 비밀 유출 차단, 워크플로 YAML·내장 셸 검증, 파일 머리 YAML·4절 주석 강제",
-      "official_doc_root": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+      "official_doc_root": "https://github.com/rhysd/actionlint/blob/main/docs/usage.md",
       "oss_repo": "https://github.com/gitleaks/gitleaks",
       "oss_ref": "v8.30.1",
       "used_in": [
@@ -1850,7 +2036,12 @@
           "url": "https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202",
           "principle": "저장소 설정 로드 및 strict 4절/헤더 검증 구현"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "gitleaks/gitleaks-action"
+        ]
+      }
     },
     {
       "id": "sonarqube-dependabot-mo",
@@ -1961,7 +2152,12 @@
           "url": "https://github.com/jendrikseipp/vulture/blob/edd5806f56f0bec1d0fbb45c466c0f7a258a1795/vulture/core.py#L190-L220",
           "principle": "정의된 심볼 집합과 참조된 심볼 집합의 차집합으로 신뢰도 >=80% 죽은 코드를 검출"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "ruff"
+        ]
+      }
     },
     {
       "id": "pytest-hypothesis-coverage-mut",
@@ -2029,7 +2225,14 @@
           "url": "https://github.com/coralstay/engineering-baselines/blob/ba90e4a806467dae5f417d212c9ea7fa5a77857b/mut-audit.py#L68-L98",
           "principle": "표준 ast.NodeTransformer로 조건·연산자 변이체를 생성하고 pytest 병렬 워커로 살상률 계측"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "pytest",
+          "pytest-cov",
+          "hypothesis"
+        ]
+      }
     },
     {
       "id": "k6-mo",
@@ -2132,7 +2335,15 @@
           "url": "https://github.com/hynek/structlog/blob/41cbe4d57059553215429c03c0b879a4a1c0cdef/src/structlog/_config.py#L205-L235",
           "principle": "컨텍스트 바인딩·마스킹·JSON 렌더러 프로세서 체인을 전역 로거 팩토리에 조립"
         }
-      ]
+      ],
+      "tracks": {
+        "python": [
+          "opentelemetry-api",
+          "opentelemetry-sdk",
+          "prometheus-client",
+          "structlog"
+        ]
+      }
     }
   ]
 }
