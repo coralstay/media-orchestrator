@@ -5,18 +5,19 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-19'
 ---
 
 # 아키텍처 결정 기록 (`Architecture Decision Record`)
 
 이 문서는 `media-orchestrator`를 상용 문서 인공지능 처리 백엔드로 재설계하면서 내린 7가지 핵심 아키텍처 결정을 **`왜(Why) · 어떻게(How) · 무엇으로 확인(Verify) · 한계·대가(Limit)`** 4단 프레임워크로 기록합니다.
 
-참고 도서 (`references/MANIFEST.md`):
-- 『만들면서 배우는 클린아키텍처』 · 『파이썬 아키텍처 패턴 (Architecture Patterns with Python)』
+참고 도서 (`references/MANIFEST.md` 등재 보유 도서):
+- 『만들면서 배우는 클린아키텍처』
 - 『데이터 중심 애플리케이션 설계 (Designing Data-Intensive Applications)』
-- 『소프트웨어 아키텍처 The Hard Parts』 · 『Designing Distributed Systems』
-- 『Building Secure and Reliable Systems』 · 『Release It!』
+- 『소프트웨어 아키텍처 The Hard Parts』
+- 『Building Secure and Reliable Systems』
+*(참고: 구판에 기재되었던 외부 미등재 도서 3종은 `references/MANIFEST.md` 실제 보유 목록 기준으로 정리함)*
 
 ---
 
