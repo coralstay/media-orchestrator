@@ -19,18 +19,18 @@ Python 3.14, uv, FastAPI, Uvicorn, Pydantic, PyMuPDF, pypdf, Celery, Kombu/Rabbi
 - [Python 3.14 (CPython) (`3.14.11 (python:3.14-slim)` — 런타임 · 언어)](#python-314-cpython-31411-python314-slim)
 - [uv (Astral) (`0.12.9` — Python 패키지 · 잠금 파일 관리)](#uv-astral-0129)
 - [FastAPI (Starlette) (`0.168.0 (starlette 1.10.0)` — 비동기 HTTP 게이트웨이 프레임워크)](#fastapi-starlette-01680-starlette-1100)
-- [Uvicorn (`0.56.0 (uvloop 0.24 · httptools 0.9)` — ASGI 웹 서버)](#uvicorn-0560-uvloop-024-httptools-09)
-- [Pydantic & pydantic-settings (`2.14.4 · 2.16.4` — 스키마 검증 · 12-Factor 환경 설정)](#pydantic-pydantic-settings-2144-2164)
+- [Uvicorn (`0.56.0 (uvloop 0.24 · httptools 0.9)` — ASGI 웹 서버)](#uvicorn-0560-uvloop-024--httptools-09)
+- [Pydantic & pydantic-settings (`2.14.4 · 2.16.4` — 스키마 검증 · 12-Factor 환경 설정)](#pydantic--pydantic-settings-2144--2164)
 - [PyMuPDF (MuPDF Python 바인딩) (`2.2` — 고성능 PDF 파싱 · 래스터화)](#pymupdf-mupdf-python-바인딩-22)
 - [pypdf (`7.3.1` — 순수 Python PDF 추출기 (폴백 어댑터))](#pypdf-731)
 - [Celery (`5.7.0` — 분산 비동기 작업 큐 · 스케줄러)](#celery-570)
-- [Kombu & RabbitMQ (`kombu 5.7.0 · rabbitmq:4-management-alpine` — AMQP 메시징 라이브러리 · 브로커)](#kombu-rabbitmq-kombu-570-rabbitmq4-management-alpine)
-- [Redis & redis-py (`redis:7-alpine · redis-py 8.2.0` — 분산 세마포어 · 결과 백엔드)](#redis-redis-py-redis7-alpine-redis-py-820)
+- [Kombu & RabbitMQ (`kombu 5.7.0 · rabbitmq:4-management-alpine` — AMQP 메시징 라이브러리 · 브로커)](#kombu--rabbitmq-kombu-570--rabbitmq4-management-alpine)
+- [Redis & redis-py (`redis:7-alpine · redis-py 8.2.0` — 분산 세마포어 · 결과 백엔드)](#redis--redis-py-redis7-alpine--redis-py-820)
 - [HTTPX (`0.29.0` — 현대적 HTTP 클라이언트 · MockTransport)](#httpx-0290)
-- [gRPC Python & Protocol Buffers (`grpcio 1.86.0 · protobuf 7.37.0` — 내부 HTTP/2 RPC · 바이너리 계약)](#grpc-python-protocol-buffers-grpcio-1860-protobuf-7370)
+- [gRPC Python & Protocol Buffers (`grpcio 1.86.0 · protobuf 7.37.0` — 내부 HTTP/2 RPC · 바이너리 계약)](#grpc-python--protocol-buffers-grpcio-1860--protobuf-7370)
 - [CNCF OpenFeature Python SDK (`0.11.0` — 벤더 중립 피처 플래그 · A/B 버킷팅)](#cncf-openfeature-python-sdk-0110)
-- [vLLM & NVIDIA CUDA MIG/MPS (선택 GPU 추론) (`vllm-openai v0.7.3 (오프라인 서빙 오버레이)` — 시각 언어 모델(VLM) 추론 엔진)](#vllm-nvidia-cuda-migmps-선택-gpu-추론-vllm-openai-v073-오프라인-서빙-오버레이)
-- [psutil · PyYAML · python-multipart (`psutil 7.2.2 · PyYAML 6.0.4 · python-multipart 0.0.34` — 자원 계측 · 포터블 마크다운 파싱 · 멀티파트 스트림)](#psutil-pyyaml-python-multipart-psutil-722-pyyaml-604-python-multipart-0034)
+- [vLLM & NVIDIA CUDA MIG/MPS (선택 GPU 추론) (`vllm-openai v0.7.3 (오프라인 서빙 오버레이)` — 시각 언어 모델(VLM) 추론 엔진)](#vllm--nvidia-cuda-migmps-선택-gpu-추론-vllm-openai-v073-오프라인-서빙-오버레이)
+- [psutil · PyYAML · python-multipart (`psutil 7.2.2 · PyYAML 6.0.4 · python-multipart 0.0.34` — 자원 계측 · 포터블 마크다운 파싱 · 멀티파트 스트림)](#psutil--pyyaml--python-multipart-psutil-722--pyyaml-604--python-multipart-0034)
 
 ---
 
@@ -432,14 +432,14 @@ Python 3.14, uv, FastAPI, Uvicorn, Pydantic, PyMuPDF, pypdf, Celery, Kombu/Rabbi
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **vLLM OpenAI 호환 API 서버 진입점 (api_server.py)** | [소스 코드 보기](https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/entrypoints/openai/api_server.py#L1-L31) | FastAPI 기반 OpenAI chat/completions 엔드포인트를 연속 배칭 엔진에 연결 |
+| **vLLM OpenAI 호환 FastAPI 앱 빌더 (launchers/app.py)** | [소스 코드 보기](https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/entrypoints/launchers/app.py#L19-L56) | FastAPI 앱 생성·lifespan 연결·OpenAI 호환 API 라우터 및 플러그인 훅 등록 파이프라인 |
 
 ---
 
 ## psutil · PyYAML · python-multipart (`psutil 7.2.2 · PyYAML 6.0.4 · python-multipart 0.0.34`)
 
 - **분류 · 역할**: `자원 계측 · 포터블 마크다운 파싱 · 멀티파트 스트림` — 단계별 RSS 메모리 실측, .pmd.md YAML 머리말 안전 파싱(safe_load), 256KiB 청크 제한 PDF 멀티파트 수신
-- **공식 문서 루트**: [https://psutil.readthedocs.io/en/latest/](https://psutil.readthedocs.io/en/latest/)
+- **공식 문서 루트**: [https://psutil.io/](https://psutil.io/)
 - **오픈소스 저장소 (고정 기준 `6cd3813ef66d6f71b7cad24f8d2a731b5a2ee50c`)**: [https://github.com/giampaolo/psutil](https://github.com/giampaolo/psutil)
 
 ### 우리 저장소 사용 위치
@@ -454,7 +454,7 @@ Python 3.14, uv, FastAPI, Uvicorn, Pydantic, PyMuPDF, pypdf, Celery, Kombu/Rabbi
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **psutil 프로세스 메모리 계측 (memory_info)** | [바로가기](https://psutil.readthedocs.io/en/latest/#psutil.Process.memory_info) | OS procfs/mach API를 크로스플랫폼 추상화해 워커 OOM 임계치 감시 지표 수집 |
+| **psutil 프로세스 메모리 계측 (memory_info)** | [바로가기](https://psutil.io/api/#psutil.Process.memory_info) | OS procfs/mach API를 크로스플랫폼 추상화해 워커 OOM 임계치 감시 지표 수집 |
 | **PyYAML safe_load 보안 역직렬화** | [바로가기](https://pyyaml.org/wiki/PyYAMLDocumentation) | SafeLoader만 허용해 악성 YAML 태그를 통한 임의 Python 객체 생성 공격 차단 |
 
 ### 오픈소스 구현 원리 · 예시 추적
