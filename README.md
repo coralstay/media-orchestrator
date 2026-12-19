@@ -10,7 +10,11 @@ updated_date: '2026-12-19'
 
 # pdf-flow-server (비동기 PDF 변환 서버 · 구 `media-orchestrator`)
 
-PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마크다운(`Portable Markdown`, `.pmd.md`)**과 구조화 JSON·청크·품질 보고서로 변환하는 **비동기 문서 변환·수집 서버**입니다.
+- **소개**: PDF 문서를 안전하게 검증·추출·구조화해 포터블 마크다운(`.pmd.md`)과 구조화 `JSON`·청크·품질 보고서로 변환하는 비동기 문서 변환·수집 서버입니다.
+- **실측 · 특징**: 웹·큐·데이터베이스 무의존 순수 코어(`document-core`), 악성 PDF·`TarSlip` 차단, 오프라인 재현 번들(`doc-repro`), `pytest 93/93`, 변이 `86.07%`(`105/122`), 종합 커버리지 `85.38%` *(순수 분기 `72.85%`)*, `Vitest 11/11`, 월 `$10` 비용 가드레일.
+- **웹 · API**: [라이브 웹](https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/) · [Swagger UI](https://media-orchestrator-gateway-hh4g3hs3ka-du.a.run.app/docs) · [OpenAPI 3.1 계약 (`contracts/openapi/`)](contracts/openapi/) · [카나리·A/B 배포 전략](docs/DEPLOYMENT_STRATEGY.md)
+- **설계 · 운영 문서**: [아키텍처](docs/architecture/ARCHITECTURE_DECISIONS.md) · [데이터베이스 설계](docs/architecture/DATABASE_3NF_DESIGN.md) · [API 설계](docs/architecture/API_STANDARDS_AND_STRIDE.md) · [CI/CD·리뷰 가이드](docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md) · [배포 가이드](docs/operations/DEPLOYMENT_AND_ONPREM_GUIDE.md) · [장애 런북](docs/operations/INCIDENT_RUNBOOK.md) · [보안 감사](docs/security/OWASP_SECURITY_AUDIT.md) · [기술 스택 추적](docs/tech-stack/README.md) · [전체 문서 (`docs/`)](docs/)
+- **주간 실측 · 근거**: [표준 실측 리포트 (`VERIFICATION.md`)](docs/docsync/VERIFICATION.md) · [운영 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) · [주간 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) · [참고 자료 (`references/MANIFEST.md`)](references/MANIFEST.md)
 
 > **[저장소 명칭 및 무중단 인프라 안내]**
 > 이 저장소는 기존 `coralstay/media-orchestrator`에서 실체(PDF 문서 변환 서버)에 맞게 **`coralstay/pdf-flow-server`**로 명칭을 변경했습니다. 실행 중인 `Google Cloud Platform` 프로젝트(`media-orchestrator-coralstay`), `Cloud Run` 서비스(`media-orchestrator-gateway`), 내부 Python 패키지 식별자는 무중단 운영을 위해 기존 인프라 ID를 유지하며, 향후 핵심 문서 변환 코어는 독립 규격·엔진 저장소(`pdf-flow-markdown`) 검증 완료 후 버전 고정 의존성으로 교체할 예정입니다.
@@ -20,7 +24,7 @@ PDF 문서를 안전하게 수집·검증·추출·구조화해 **포터블 마�
 [![변이 테스트](docs/badges/mutation.svg)](docs/docsync/VERIFICATION.md)
 
 <!-- docsync:start id="verification.summary" -->
-> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`PASS`** · `pytest 93/93` · 커버리지 `줄 88.55% / 분기 72.85% / 종합 85.38%` · 변이 `86.07% (105/122)` · `Vitest 11/11` · 기술 스택 `47종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)
+> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`PASS`** · `pytest 93/93` · 커버리지 `줄 88.55% / 분기 72.85% / 종합 85.38%` · 변이 `86.07% (105/122)` · `Vitest 11/11` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)
 <!-- docsync:end id="verification.summary" -->
 
 도메인 분리형 구조(`Option A`: 공유 HTTP 게이트웨이 `/v1/documents/*` 활성 + `/v1/images/*` 예약)를 채택하며, 순수 문서 처리 코어(`document-core`)는 형제 저장소 `coralstay/doctree@dd5ffdc`에서 검증된 핵심 파이프라인을 이식하고 Linux·서버·보안 운영 환경에 맞게 고도화했습니다(`THIRD_PARTY_NOTICES.md`).
@@ -194,7 +198,7 @@ MEDIA_ORCH_ACCEPTANCE_API_KEY="${CLIENT_KEY}" \
 | [운영 장애 대응 런북](docs/operations/INCIDENT_RUNBOOK.md) | 실패율 급등·DLQ 적체·지연·메모리 폭주·vLLM 과부하·보안 공격 급증 대응 절차 |
 | [지속적 통합·배포 및 주간 코드 리뷰 운영 가이드](docs/operations/CICD_AND_CODE_REVIEW_GUIDE.md) | `GitHub Actions` 워크플로(`ci` · `security` · `cost` · `drift-check` · `deploy` · `canary-watchdog` 등), `.gitlab-ci.yml`, `Dependabot`, 매주 월요일 기계 실측 리포트·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰([`docs/reviews/`](docs/reviews/README.md)) 동작·설정 안내 |
 | [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](docs/operations/APPLIED_TOOLS_AND_CLI_INVENTORY.md) | `terraform` (`test`·`drift-check`) · `tflint` · `checkov` · `trivy` · `infracost` · `kubeconform` · `gitleaks` · `ruff` · `actionlint` · `source-header` 등 적용 도구 전체 목록, 실행 위치, 로컬 재검증 명령 모음 및 미적용 도구 사유 |
-| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | Python 코어·데이터·스토리지·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 <!-- ds:tech.count -->`47종`<!-- /ds:tech.count --> 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
+| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | Python 코어·데이터·스토리지·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 `47종` 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
 | [표준 기계 실측 검증 리포트 (`docsync v1`)](docs/docsync/VERIFICATION.md) | `docsync` 단일 사실 원장([`facts.v1.json`](docs/docsync/facts.v1.json)) 기반 통일 포맷 실측 리포트 및 [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md) |
 | [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
 | [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
