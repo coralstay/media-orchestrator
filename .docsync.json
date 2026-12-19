@@ -146,6 +146,12 @@
         "subject": "관측성",
         "fact_key": "live_code.tech_stack.tech_count",
         "mode": "exact"
+      },
+      {
+        "id": "typescript_version",
+        "subject": "TypeScript",
+        "fact_key": "live_code.npm.typescript",
+        "mode": "version_major_minor"
       }
     ]
   }

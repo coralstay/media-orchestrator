@@ -21,7 +21,7 @@ updated_date: '2026-12-19'
 | :--- | :--- |
 | **대상 저장소** | `coralstay/media-orchestrator` |
 | **종합 판정** | **`PASS`** (`13/13` 스냅샷 통과) |
-| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `fc717af96733d9d2...`) |
+| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `90ff568e45a26b1f...`) |
 | **증거 매니페스트 (`evidence.v1.json`)** | `docs/docsync/evidence.v1.json` |
 | **구 포맷 아카이브 (`.legacy`)** | `docs/.legacy` |
 
@@ -32,7 +32,7 @@ updated_date: '2026-12-19'
 | **기술 스택 카탈로그 (`catalog.json`)** | `46종` (`5개 영역`) |
 | **프론트엔드 `react`** | `19.1.0` |
 | **프론트엔드 `typescript`** | `6.0.3` |
-| **파이썬 요구 버전 (`pyproject.toml`)** | `\>=3.14` |
+| **파이썬 요구 버전 (`pyproject.toml`)** | `>=3.14` |
 | **Makefile 선언 타깃 수** | `44개` |
 
 ## 3. 기계 실측 스냅샷 (`snapshot_report` · 원시 파일 재파싱 봉인)
