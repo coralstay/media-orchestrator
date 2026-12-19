@@ -1,0 +1,98 @@
+{
+  "entries": [
+    {
+      "id": "actionlint",
+      "parser": "actionlint_json",
+      "raw_path": "docs/reports/raw/actionlint.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "source": "collected"
+    },
+    {
+      "id": "cost_guardrails",
+      "parser": "exit_code_json",
+      "raw_path": "docs/reports/raw/cost-guardrails.json",
+      "sha256": "ee23a3f5805638dff70cfc9b87b292f6c053683c6aebbed782514cd12d689627",
+      "source": "collected"
+    },
+    {
+      "id": "coverage_l9",
+      "parser": "coverage_py_json",
+      "raw_path": "docs/reports/raw/coverage.json",
+      "sha256": "45d8bea840db3d78310b8936aa2ec8cb3734717e4087281a7d694fa66e6a8c02",
+      "source": "collected"
+    },
+    {
+      "id": "gitleaks",
+      "parser": "gitleaks_json",
+      "raw_path": "docs/reports/raw/gitleaks.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "source": "collected"
+    },
+    {
+      "id": "kubeconform",
+      "parser": "kubeconform_json",
+      "raw_path": "docs/reports/raw/kubeconform.json",
+      "sha256": "410d770e880043cdc5244fdc76c0dbe0f0b978fe32cd7c5512dfbbeccb8af22b",
+      "source": "collected"
+    },
+    {
+      "id": "mutation_l8",
+      "parser": "mut_audit_json",
+      "raw_path": "docs/reports/raw/mutation-preflight.json",
+      "sha256": "c3caa23f382877e497983fb365701e52cf4c4befc10f532e76cc4dc07392305c",
+      "source": "collected"
+    },
+    {
+      "id": "ops_snapshot",
+      "parser": "ops_summary_json",
+      "raw_path": "docs/ops-reports/summary.json",
+      "sha256": "cbc78fb70fa4ec47b989a77daa3de8db9758836d4ebd791f67a48e63d43cdd44",
+      "source": "collected"
+    },
+    {
+      "id": "pytest_l1_l4",
+      "parser": "junit_file",
+      "raw_path": "docs/reports/raw/pytest-l1-l4.junit.xml",
+      "sha256": "a7e685d86b245fbfb3552cfc6d6860aad966483e082537bd1bbca32007ca73c5",
+      "source": "collected"
+    },
+    {
+      "id": "ruff",
+      "parser": "ruff_json",
+      "raw_path": "docs/reports/raw/ruff.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "source": "collected"
+    },
+    {
+      "id": "source_header",
+      "parser": "exit_code_json",
+      "raw_path": "docs/reports/raw/source-header.json",
+      "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
+      "source": "collected"
+    },
+    {
+      "id": "terraform_test",
+      "parser": "terraform_test_jsonl",
+      "raw_path": "docs/reports/raw/terraform-test.jsonl",
+      "sha256": "0f519bd78eed9e47e17e744220e893ea764bf0eca051a2d856e3b9bc6462de75",
+      "source": "collected"
+    },
+    {
+      "id": "trivy_config",
+      "parser": "trivy_config_json",
+      "raw_path": "docs/reports/raw/trivy-config.json",
+      "sha256": "290113448bc093d4b3edb3825fdc3a85f1e4cac5bb071f56db6451102b710c7a",
+      "source": "collected"
+    },
+    {
+      "id": "vitest_frontend",
+      "parser": "vitest_json",
+      "raw_path": "docs/reports/raw/frontend-vitest.json",
+      "sha256": "3cdee6e84b89ccef8a2eb118d4e3da58b229a26dec18eafb0056521664ba6ee9",
+      "source": "collected"
+    }
+  ],
+  "facts_sha256": "c58d4d093b5bca3f63830dcdfc04f8b62c5dddaabed1220cb158c65b383cea10",
+  "repository": "coralstay/media-orchestrator",
+  "schema_version": 1
+}

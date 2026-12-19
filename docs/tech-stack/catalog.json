@@ -67,7 +67,7 @@
       "id": "05-ci-security-quality-and-observability",
       "filename": "05-ci-security-quality-and-observability.md",
       "title": "05. 지속적 통합(CI) · 보안 · 품질 · 관측성",
-      "summary": "GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog"
+      "summary": "GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, docsync, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog"
     }
   ],
   "technologies": [
@@ -2369,6 +2369,66 @@
           "structlog"
         ]
       }
+    },
+    {
+      "id": "docsync",
+      "domain": "05-ci-security-quality-and-observability",
+      "name": "docsync",
+      "version": "v1.0.2 (pinned SHA 4988408391cb)",
+      "category": "오프라인 결정론적 문서일치·슬롯 주입·SVG 배지·산문 주장 린터 (CI · 로컬 CLI)",
+      "role": "실시간 매니페스트·원시 리포트 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입, 오프라인 WCAG SVG 배지 생성 및 산문 드리프트 차단",
+      "official_doc_root": "https://github.com/coralstay/docsync",
+      "oss_repo": "https://github.com/coralstay/docsync",
+      "oss_ref": "4988408391cbbab2b49b7a5d0297f81b1262a35f",
+      "used_in": [
+        {
+          "path": ".docsync.json",
+          "note": "선언적 수집기·마커 슬롯·오프라인 배지·산문 주장 린트 규칙 매니페스트"
+        },
+        {
+          "path": "Makefile",
+          "note": "docsync-sync 및 docsync-check 로컬 검증 타깃"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "fast-gates 잡 내 40자리 커밋 해시 고정 복합 액션으로 오프라인 문서일치 게이트 강제"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "docsync 표준 문서 포맷 · 2-평면 사실 원장 · 목적별 README 5대 아키타입 규격",
+          "url": "https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docs/DOCUMENT_FORMAT_SPEC.md",
+          "principle": "facts.v1.json과 evidence.v1.json 2-평면 원장, 2중 마커 슬롯, .legacy 아카이브 및 목적별 README 아키타입을 정본으로 정의"
+        },
+        {
+          "topic": "docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격",
+          "url": "https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/LICENSE-OUTPUT-GRANT.md",
+          "principle": "AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 프로세스 외 격리 실행"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터",
+          "url": "https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docsync_core/commands.py#L142-L179",
+          "principle": "live_code와 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링"
+        },
+        {
+          "label": "docsync_core/commands.py::run_check 오프라인 무결성·슬롯·주장 검증기",
+          "url": "https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docsync_core/commands.py#L195-L223",
+          "principle": "원시 파일 재파싱 무결성·본문 1:1 일치·슬롯 누락/드리프트·배지·산문 주장을 오프라인 <5초로 검증"
+        }
+      ],
+      "tracks": {
+        "actions": [
+          "coralstay/docsync/actions/check"
+        ]
+      },
+      "pinned_ref_sources": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "pattern": "coralstay/docsync/actions/check@([0-9a-f]{40})"
+        }
+      ]
     }
   ]
 }

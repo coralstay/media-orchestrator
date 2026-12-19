@@ -1,6 +1,6 @@
 ---
 title: media-orchestrator 기술 스택 추적 — 05. 지속적 통합(CI) · 보안 · 품질 · 관측성
-description: 'GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog'
+description: 'GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, docsync, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog'
 authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
@@ -12,7 +12,7 @@ updated_date: '2026-12-19'
 
 > 상위 지도: [`docs/tech-stack/README.md`](README.md) · 단일 정본: [`catalog.json`](catalog.json)
 
-GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog
+GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, docsync, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog
 
 ## 목차
 
@@ -27,6 +27,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 - [pytest · Hypothesis · coverage.py · mut-audit (`pytest 9.2.0 · Hypothesis 6.173.2 · coverage 7.18.0 · mut-audit` — Python 9계층 테스트 피라미드 · 커버리지 · 변이 테스트 (CI))](#pytest--hypothesis--coveragepy--mut-audit-pytest-920--hypothesis-61732--coverage-7180--mut-audit)
 - [Grafana k6 (`k6 (L7 비기능 부하 벤치마크)` — 성능 · 부하 벤치마크)](#grafana-k6-k6-l7-비기능-부하-벤치마크)
 - [OpenTelemetry Python · Prometheus · Alertmanager · structlog (`OTEL 1.46.1 · prometheus-client 0.26.0 · Prom 3.2.1 · structlog 26.1.0` — 관측성 · 메트릭 · 경보 · 구조화 로깅)](#opentelemetry-python--prometheus--alertmanager--structlog-otel-1461--prometheus-client-0260--prom-321--structlog-2610)
+- [docsync (`v1.0.2 (pinned SHA 4988408391cb)` — 오프라인 결정론적 문서일치·슬롯 주입·SVG 배지·산문 주장 린터 (CI · 로컬 CLI))](#docsync-v102-pinned-sha-4988408391cb)
 
 ---
 
@@ -362,3 +363,33 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 | **prometheus-client MetricWrapperBase (metrics.py)** | [소스 코드 보기](https://github.com/prometheus/client_python/blob/v0.27.0/prometheus_client/metrics.py#L65-L95) | Counter/Gauge/Histogram의 레이블 차원과 멀티프로세스 스레드 안전 값 갱신을 구현 |
 | **Alertmanager Dispatcher.Run() 경보 그룹화 (dispatch.go)** | [소스 코드 보기](https://github.com/prometheus/alertmanager/blob/v0.35.1/dispatch/dispatch.go#L159-L189) | 유사 경보를 그룹화하고 group_wait/repeat_interval에 따라 알림 폭풍을 억제 |
 | **structlog.configure() 파이프라인 설정 (_config.py)** | [소스 코드 보기](https://github.com/hynek/structlog/blob/41cbe4d57059553215429c03c0b879a4a1c0cdef/src/structlog/_config.py#L205-L235) | 컨텍스트 바인딩·마스킹·JSON 렌더러 프로세서 체인을 전역 로거 팩토리에 조립 |
+
+---
+
+## docsync (`v1.0.2 (pinned SHA 4988408391cb)`)
+
+- **분류 · 역할**: `오프라인 결정론적 문서일치·슬롯 주입·SVG 배지·산문 주장 린터 (CI · 로컬 CLI)` — 실시간 매니페스트·원시 리포트 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입, 오프라인 WCAG SVG 배지 생성 및 산문 드리프트 차단
+- **공식 문서 루트**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
+- **오픈소스 저장소 (고정 기준 `4988408391cbbab2b49b7a5d0297f81b1262a35f`)**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
+
+### 우리 저장소 사용 위치
+
+| 파일 경로 | 적용 내용 |
+| :--- | :--- |
+| [`.docsync.json`](../../.docsync.json) | 선언적 수집기·마커 슬롯·오프라인 배지·산문 주장 린트 규칙 매니페스트 |
+| [`Makefile`](../../Makefile) | docsync-sync 및 docsync-check 로컬 검증 타깃 |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | fast-gates 잡 내 40자리 커밋 해시 고정 복합 액션으로 오프라인 문서일치 게이트 강제 |
+
+### 공식 문서 세부 기술 절
+
+| 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
+| :--- | :--- | :--- |
+| **docsync 표준 문서 포맷 · 2-평면 사실 원장 · 목적별 README 5대 아키타입 규격** | [바로가기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docs/DOCUMENT_FORMAT_SPEC.md) | facts.v1.json과 evidence.v1.json 2-평면 원장, 2중 마커 슬롯, .legacy 아카이브 및 목적별 README 아키타입을 정본으로 정의 |
+| **docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격** | [바로가기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/LICENSE-OUTPUT-GRANT.md) | AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 프로세스 외 격리 실행 |
+
+### 오픈소스 구현 원리 · 예시 추적
+
+| 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
+| :--- | :--- | :--- |
+| **docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docsync_core/commands.py#L142-L179) | live_code와 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링 |
+| **docsync_core/commands.py::run_check 오프라인 무결성·슬롯·주장 검증기** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/4988408391cbbab2b49b7a5d0297f81b1262a35f/docsync_core/commands.py#L195-L223) | 원시 파일 재파싱 무결성·본문 1:1 일치·슬롯 누락/드리프트·배지·산문 주장을 오프라인 <5초로 검증 |

@@ -5,7 +5,7 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-19'
 ---
 
 # References Manifest
@@ -13,7 +13,7 @@ updated_date: '2026-12-14'
 이 디렉터리(`references/`)의 실데이터(`books/`, `official-docs/`, `oss-src/`)는 공개(`PUBLIC`) GitHub 저장소 보호를 위해 `.gitignore`와 `.source-header.json`에서 제외되어 있으며, 이 문서(`references/MANIFEST.md`)만 Git으로 추적합니다.
 
 - **참조 도서**: 총 44권 (`~/githubs/freeride/*/contents` 상대 심볼릭 링크)
-- **공식 문서**: 총 35건 (로컬 심볼릭 링크 + 오픈소스 공식 `docs/` + Google Cloud Platform 공식 문서)
+- **공식 문서**: 총 71건 (로컬 심볼릭 링크 + 오픈소스 공식 `docs/` + Google Cloud Platform 공식 문서; 2절 표 전수 집계 일치)
 - **오픈소스 참고 코드**: 총 34개 (워크스페이스 기존 번들 심볼릭 링크 + 얕은 복제 `depth=1`)
 
 ---

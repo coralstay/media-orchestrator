@@ -5,7 +5,7 @@ authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-19'
 ---
 
 # Python 9계층 테스트 피라미드와 아키텍처 피트니스 학습 가이드
@@ -15,7 +15,7 @@ updated_date: '2026-12-14'
 참고 도서 (`references/MANIFEST.md`):
 - 『단위 테스트 (Unit Testing: Principles, Practices, and Patterns)』 — 회귀 방지, 리팩터링 내성, 빠른 피드백, 유지보수성의 4대 기둥
 - 『만들면서 배우는 클린아키텍처 (Get Your Hands Dirty on Clean Architecture)』 — 헥사고날 계층 경계와 의존성 역전
-- 『소프트웨어 아키텍처 The Hard Parts』 · 『진화적 아키텍처 구축 (Building Evolutionary Architectures)』 — 아키텍처 피트니스 함수(Architecture Fitness Function)
+- 『소프트웨어 아키텍처 The Hard Parts』 — 아키텍처 피트니스 함수(Architecture Fitness Function) *(참고: 구판의 `MANIFEST.md` 미등재 도서 표기 정리)*
 - 『Building Secure and Reliable Systems』 — 실패 격리, 보안 경계 검증, 카오스·부하 시험
 
 ---
@@ -29,7 +29,7 @@ updated_date: '2026-12-14'
    - 모든 테스트 함수에 8개 `pytest` 계층 마커(`unit`, `arch`, `slice`, `contract`, `integration`, `e2e`, `nfr`, `mutation`) 중 하나 이상을 강제 부여하고, 9번째 계층인 `coverage`(줄·분기 커버리지)와 함께 `Makefile`·`GitHub Actions` 파이프라인에 단계별로 연결합니다.
    - 로컬 개발 중에는 컨테이너가 필요 없는 빠른 계층(`L1~L4`, 수 초 이내)을 상시 실행하고, 배포 전·CI에서는 실제 인프라·부하·변이·커버리지 계층(`L5~L9`)을 실행합니다.
 3. **무엇으로 확인하는가 (`Verify`)**
-   - `make test` (`L1~L4` 일괄 통과), `make test-arch` (`ARCH-01`~`ARCH-04` 0건 위반), `make test-integration` (`L5`), `make test-e2e` (`L6`), `make test-nfr` (`L7`), `make test-mutation` (`L8`, 75% 이상), `make test-coverage` (`L9`, 줄·분기 80% 이상).
+   - `make test` (`L1~L4` 일괄 통과), `make test-arch` (`ARCH-01`~`ARCH-04` 0건 위반), `make test-integration` (`L5`), `make test-e2e` (`L6`), `make test-nfr` (`L7`), `make test-mutation` (`L8`, 75% 이상), `make test-coverage` (`L9`, `coverage.py` 줄+분기 합산 커버리지 `--cov-fail-under=80` — `VERIFICATION_REPORT.md` 실측 합산 `85.38%`, 순수 분기 커버리지 `72.85%`).
 4. **어디까지이고 대가·한계는 무엇인가 (`Limit`)**
    - 정적 `Abstract Syntax Tree (추상 구문 트리)` 기반 아키텍처 테스트(`L2`)는 `importlib.import_module("...")` 같은 문자열 동적 임포트까지는 잡지 못합니다.
    - 변이 테스트(`L8`)는 실행 시간이 길므로 전체 저장소가 아닌 보안·입구 경계 핵심 모듈(`preflight.py`)에 집중 적용합니다.
@@ -125,7 +125,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **1. 정적 분석 · 시프트-레프트 보안** | `ISO/IEC/IEEE 29119-4` (Static), `OWASP ASVS v5.0`, `NIST SSDF PW.7` | `Ruff` (`S` Bandit 규칙 + 순환 복잡도 ≤ 10), `source-header --strict`, `gitleaks`, `actionlint`, `Checkov`, `Trivy config` | 코드 오류·비밀 유출 0건, 정적 취약점 0건 |
 | **2. 컴포넌트 · 아키텍처 · 계약 검증 (`L1~L4`)** | `ISO/IEC/IEEE 29119-2/4` (경계값·상태전이·동등분할), `ISTQB` Test Pyramid | `pytest -m "unit or arch or slice or contract"` (`Hypothesis` 속성 테스트 + Python `ArchUnit` + `FastAPI`/`gRPC` 슬라이스 + `OpenAPI`/`Proto3`/`DLX` 계약) | 전 계층 100% 통과, 아키텍처 위반·순환 의존 0건 |
-| **3. 단언 강도 · 분기 커버리지 (`L8~L9`)** | `ISO/IEC/IEEE 29119-4` (Decision/Branch Coverage), Fault Injection | `mut-audit.py` AST 변이 테스트(`preflight.py`, `make test-mutation`), `pytest-cov --cov-branch --cov-fail-under=80`, `SonarQube` | 변이 점수 ≥ 75%, 줄·분기 커버리지 ≥ 80% |
+| **3. 단언 강도 · 커버리지 (`L8~L9`)** | `ISO/IEC/IEEE 29119-4` (Decision/Branch Coverage), Fault Injection | `mut-audit.py` AST 변이 테스트(`preflight.py`, `make test-mutation`), `pytest-cov --cov-branch --cov-fail-under=80`, `SonarQube` | 변이 점수 ≥ 75%, `coverage.py` 줄+분기 합산 커버리지 ≥ 80% *(단독 분기 실측 `72.85%` 별도 기록)* |
 | **4. 시스템 통합 · 종단간 · 용량 (`L5~L7`)** | `ISO/IEC/IEEE 29119-2` (Integration · System), `ISO/IEC 25010` (성능 효율성·신뢰성) | 실제 `PostgreSQL 17`·`RabbitMQ 4`·`Redis 7`·`MinIO` 통합(`L5`), 블랙박스 E2E(`L6`), `k6` 부하 벤치마크(`L7`) | E2E 100% 통과, `k6` 성공률 ≥ 98% · HTTP `p95` < 2s · 완료 `p95` < 15s |
 | **5. 빌드 공급망 · 아티팩트 무결성** | `SLSA v1.0`, `NIST SP 800-218 (PS.2/PS.3)`, `OWASP CycloneDX` | `Dockerfile` 비루트(`10001`), `trivy image --exit-code 1` (0 HIGH/CRITICAL CVE), `CycloneDX SBOM` (`make sbom`), `actions/attest-build-provenance@v2` | 고정 가능 HIGH/CRITICAL CVE 0건, SBOM 및 SLSA 출처 증명 생성 |
 | **6. 배포 직후 인수 · 시프트-라이트 관측** | `ISO/IEC/IEEE 29119-2` (Acceptance), `Continuous Delivery` Smoke/Synthetic, `OWASP ASVS V16` | `deploy/onprem/acceptance_check.py` (헬스 + 정상 `.pmd.md` + 악성 차단 + 메트릭), `Prometheus` 7대 이상·보안 알림 + `Alertmanager` | `acceptance_check.py` `passed: true` (`exit 0`), 7대 알림 규칙 `health=ok` |

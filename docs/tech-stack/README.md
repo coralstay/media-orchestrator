@@ -12,7 +12,7 @@ updated_date: '2026-12-19'
 
 이 디렉터리는 `media-orchestrator` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
-- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **46종 기술** · 공식 문서 세부 절 **68건** · 오픈소스 고정 퍼머링크 **80건**)
+- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **47종 기술** · 공식 문서 세부 절 **70건** · 오픈소스 고정 퍼머링크 **82건**)
 - **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
 - **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../operations/APPLIED_TOOLS_AND_CLI_INVENTORY.md)
@@ -30,7 +30,7 @@ updated_date: '2026-12-19'
 | [02. 데이터베이스 · 객체 스토리지](02-data-and-storage.md) | 7 | PostgreSQL 17, SQLAlchemy 2.0, Alembic, psycopg 3, SQLite WAL, MinIO(S3), Google Cloud Storage |
 | [03. 프론트엔드 (Vite · React 19)](03-frontend.md) | 5 | Vite, React 19, TypeScript 6, Vitest & Testing Library, Node.js 24 |
 | [04. 인프라 · 지속적 배포(CD) · 공급망](04-infra-and-cd.md) | 8 | Google Cloud Run, Artifact Registry, Secret Manager, Cloud Billing, Terraform 1.16, Docker/Compose, Kubernetes/Kustomize, Caddy, 카나리·A/B 롤아웃, Workload Identity Federation, CycloneDX SBOM, SLSA v1.0 |
-| [05. 지속적 통합(CI) · 보안 · 품질 · 관측성](05-ci-security-quality-and-observability.md) | 11 | GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog |
+| [05. 지속적 통합(CI) · 보안 · 품질 · 관측성](05-ci-security-quality-and-observability.md) | 12 | GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, actionlint/ShellCheck, source-header, docsync, SonarQube, Dependabot, npm audit, Ruff, mypy, vulture, pytest, Hypothesis, coverage.py, mut-audit, k6, OpenTelemetry, Prometheus/Alertmanager, structlog |
 
 ---
 
@@ -84,3 +84,4 @@ updated_date: '2026-12-19'
 | 05. 지속적 통합(CI) · 보안 · 품질 · 관측성 | **pytest · Hypothesis · coverage.py · mut-audit** | `pytest 9.2.0 · Hypothesis 6.173.2 · coverage 7.18.0 · mut-audit` | L1~L6 마커 기반 테스트 피라미드, 속성 기반 경계 탐색, 분기 포함 커버리지 >=80% 게이트, AST 변이 살상률 >=75% | [공식 문서](https://docs.pytest.org/en/stable/) | [원리·오픈소스 추적](05-ci-security-quality-and-observability.md#pytest--hypothesis--coveragepy--mut-audit-pytest-920--hypothesis-61732--coverage-7180--mut-audit) |
 | 05. 지속적 통합(CI) · 보안 · 품질 · 관측성 | **Grafana k6** | `k6 (L7 비기능 부하 벤치마크)` | 대량 PDF 문서 업로드 부하 시나리오와 p95 지연·오류율 비기능 임계치 검증 | [공식 문서](https://grafana.com/docs/k6/latest/) | [원리·오픈소스 추적](05-ci-security-quality-and-observability.md#grafana-k6-k6-l7-비기능-부하-벤치마크) |
 | 05. 지속적 통합(CI) · 보안 · 품질 · 관측성 | **OpenTelemetry Python · Prometheus · Alertmanager · structlog** | `OTEL 1.46.1 · prometheus-client 0.26.0 · Prom 3.2.1 · structlog 26.1.0` | W3C 분산 추적, /metrics 문서 처리·피크 RSS 지표 노출, 7대 이상탐지 경보 규칙, 비밀 자동 마스킹 JSON 로깅 | [공식 문서](https://opentelemetry.io/docs/languages/python/) | [원리·오픈소스 추적](05-ci-security-quality-and-observability.md#opentelemetry-python--prometheus--alertmanager--structlog-otel-1461--prometheus-client-0260--prom-321--structlog-2610) |
+| 05. 지속적 통합(CI) · 보안 · 품질 · 관측성 | **docsync** | `v1.0.2 (pinned SHA 4988408391cb)` | 실시간 매니페스트·원시 리포트 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입, 오프라인 WCAG SVG 배지 생성 및 산문 드리프트 차단 | [공식 문서](https://github.com/coralstay/docsync) | [원리·오픈소스 추적](05-ci-security-quality-and-observability.md#docsync-v102-pinned-sha-4988408391cb) |
