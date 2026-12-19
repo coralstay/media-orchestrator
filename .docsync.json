@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "repository": "coralstay/media-orchestrator",
+  "mode": "service",
+  "facts_output": "docs/docsync/facts.v1.json",
+  "evidence_output": "docs/docsync/evidence.v1.json",
+  "verification_doc": "docs/docsync/VERIFICATION.md",
+  "legacy_dir": "docs/.legacy",
+  "legacy_sources": [
+    "docs/reports/VERIFICATION_REPORT.md",
+    "docs/ops-reports/OPS_REPORT.md"
+  ],
+  "live_code": {
+    "pyproject_files": ["pyproject.toml"],
+    "package_json_files": ["frontend/package.json"],
+    "tech_stack_catalog": "docs/tech-stack/catalog.json",
+    "makefile_path": "Makefile",
+    "workflow_dir": ".github/workflows"
+  },
+  "raw_collectors": [
+    {
+      "id": "pytest_l1_l4",
+      "parser": "junit_file",
+      "raw_path": "docs/reports/raw/pytest-l1-l4.junit.xml",
+      "title": "L1~L4 테스트 피라미드 (pytest)"
+    },
+    {
+      "id": "coverage_l9",
+      "parser": "coverage_py_json",
+      "raw_path": "docs/reports/raw/coverage.json",
+      "title": "L9 줄·분기 커버리지 (coverage.py)",
+      "min_score": 80.0
+    },
+    {
+      "id": "mutation_l8",
+      "parser": "mut_audit_json",
+      "raw_path": "docs/reports/raw/mutation-preflight.json",
+      "title": "L8 추상 구문 트리 변이 테스트 (mut-audit)",
+      "min_score": 75.0
+    },
+    {
+      "id": "vitest_frontend",
+      "parser": "vitest_json",
+      "raw_path": "docs/reports/raw/frontend-vitest.json",
+      "title": "프론트엔드 단위·슬라이스 테스트 (Vitest)"
+    },
+    {
+      "id": "ruff",
+      "parser": "ruff_json",
+      "raw_path": "docs/reports/raw/ruff.json",
+      "title": "정적 분석·보안 규칙 (Ruff)"
+    },
+    {
+      "id": "gitleaks",
+      "parser": "gitleaks_json",
+      "raw_path": "docs/reports/raw/gitleaks.json",
+      "title": "비밀 키 유출 감사 (gitleaks)"
+    },
+    {
+      "id": "trivy_config",
+      "parser": "trivy_config_json",
+      "raw_path": "docs/reports/raw/trivy-config.json",
+      "title": "인프라·컨테이너 설정 보안 감사 (Trivy)"
+    },
+    {
+      "id": "kubeconform",
+      "parser": "kubeconform_json",
+      "raw_path": "docs/reports/raw/kubeconform.json",
+      "title": "Kubernetes 매니페스트 스키마 검증 (kubeconform)"
+    },
+    {
+      "id": "terraform_test",
+      "parser": "terraform_test_jsonl",
+      "raw_path": "docs/reports/raw/terraform-test.jsonl",
+      "title": "Terraform 오프라인 단위 테스트"
+    },
+    {
+      "id": "cost_guardrails",
+      "parser": "exit_code_json",
+      "raw_path": "docs/reports/raw/cost-guardrails.json",
+      "title": "오프라인 $10 비용 가드레일"
+    },
+    {
+      "id": "actionlint",
+      "parser": "actionlint_json",
+      "raw_path": "docs/reports/raw/actionlint.json",
+      "title": "GitHub Actions 워크플로 검사 (actionlint)"
+    },
+    {
+      "id": "source_header",
+      "parser": "exit_code_json",
+      "raw_path": "docs/reports/raw/source-header.json",
+      "title": "소스·문서 4절 헤더 정합성 (source-header)"
+    },
+    {
+      "id": "ops_snapshot",
+      "parser": "ops_summary_json",
+      "raw_path": "docs/ops-reports/summary.json",
+      "title": "주간 서비스 운영 스냅샷",
+      "optional": true
+    }
+  ],
+  "slots": [
+    {
+      "file": "README.md",
+      "bindings": {
+        "verification.summary": {
+          "kind": "block",
+          "template": "> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`{overall_status}`** · `pytest {snapshots.pytest_l1_l4.metrics.passed}/{snapshots.pytest_l1_l4.metrics.tests}` · 커버리지 `줄 {snapshots.coverage_l9.metrics.line_percent}% / 분기 {snapshots.coverage_l9.metrics.branch_percent}% / 종합 {snapshots.coverage_l9.metrics.combined_percent}%` · 변이 `{snapshots.mutation_l8.metrics.score_percent}% ({snapshots.mutation_l8.metrics.killed}/{snapshots.mutation_l8.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` · 기술 스택 `{live_code.tech_stack.tech_count}종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)"
+        },
+        "tech.count": {
+          "kind": "inline",
+          "template": "`{live_code.tech_stack.tech_count}종`"
+        }
+      }
+    }
+  ],
+  "badges": [
+    {
+      "output": "docs/badges/verification.svg",
+      "label": "검증 체계",
+      "value_template": "{overall_status} · pytest {snapshots.pytest_l1_l4.metrics.passed}/{snapshots.pytest_l1_l4.metrics.tests}",
+      "color": "#1f883d"
+    },
+    {
+      "output": "docs/badges/coverage.svg",
+      "label": "커버리지",
+      "value_template": "종합 {snapshots.coverage_l9.metrics.combined_percent}%",
+      "color": "#0969da"
+    },
+    {
+      "output": "docs/badges/mutation.svg",
+      "label": "변이 테스트",
+      "value_template": "{snapshots.mutation_l8.metrics.score_percent}% ({snapshots.mutation_l8.metrics.killed}/{snapshots.mutation_l8.metrics.total_mutants})",
+      "color": "#6e56cf"
+    }
+  ],
+  "claim_lint": {
+    "files": ["README.md"],
+    "check_relative_links": true,
+    "check_make_targets": true,
+    "check_format_spec": true,
+    "numeric_claims": [
+      {
+        "id": "tech_stack_count",
+        "subject": "관측성",
+        "fact_key": "live_code.tech_stack.tech_count",
+        "mode": "exact"
+      }
+    ]
+  }
+}

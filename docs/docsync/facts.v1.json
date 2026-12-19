@@ -1,0 +1,283 @@
+{
+  "license": "AGPL-3.0-only",
+  "live_code": {
+    "makefile_targets": [
+      "bench",
+      "branch-protection-check",
+      "contract-update",
+      "cost",
+      "deploy-status",
+      "docsync-check",
+      "docsync-sync",
+      "down",
+      "frontend-build",
+      "frontend-test",
+      "gcp-validate",
+      "help",
+      "hooks",
+      "k8s-validate",
+      "lint",
+      "onprem-check",
+      "ops-report",
+      "ops-report-check",
+      "pricing",
+      "proto-gen",
+      "report",
+      "report-check",
+      "rollout-advance",
+      "rollout-rollback",
+      "rollout-status",
+      "sbom",
+      "security",
+      "sonar-down",
+      "sonar-up",
+      "tech-links-check",
+      "tech-stack",
+      "tech-stack-check",
+      "test",
+      "test-arch",
+      "test-contract",
+      "test-coverage",
+      "test-e2e",
+      "test-integration",
+      "test-mutation",
+      "test-nfr",
+      "test-slice",
+      "test-unit",
+      "up",
+      "verify-cost"
+    ],
+    "npm": {
+      "@testing-library/jest-dom": "6.6.3",
+      "@testing-library/react": "16.3.0",
+      "@types/react": "19.1.2",
+      "@types/react-dom": "19.1.2",
+      "@vitejs/plugin-react": "4.4.1",
+      "jsdom": "26.1.0",
+      "react": "19.1.0",
+      "react-dom": "19.1.0",
+      "typescript": "6.0.3",
+      "vite": "6.3.5",
+      "vitest": "5.1.2"
+    },
+    "python": {
+      "requires_python": ">=3.14"
+    },
+    "tech_stack": {
+      "domain_count": 5,
+      "tech_count": 46
+    },
+    "workflow_pins": {
+      "actions/attest-build-provenance": [
+        "4d101475d8b20a2381f78447822ac1eab6504dd8"
+      ],
+      "actions/checkout": [
+        "3d3c42e5aac5ba805825da76410c181273ba90b1"
+      ],
+      "actions/create-github-app-token": [
+        "f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+      ],
+      "actions/download-artifact": [
+        "9000827ccba6bdab643e8b6fd33ac0654aef8333"
+      ],
+      "actions/setup-node": [
+        "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
+      ],
+      "actions/upload-artifact": [
+        "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+      ],
+      "aquasecurity/trivy-action": [
+        "ed142fd0673e97e23eac54620cfb913e5ce36c25"
+      ],
+      "astral-sh/setup-uv": [
+        "37802adc94f370d6bfd71619e3f0bf239e1f3b78"
+      ],
+      "bridgecrewio/checkov-action": [
+        "172e92467db810283fc976574dcdd08a704bc432"
+      ],
+      "github/codeql-action/upload-sarif": [
+        "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
+      ],
+      "gitleaks/gitleaks-action": [
+        "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"
+      ],
+      "google-github-actions/auth": [
+        "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
+      ],
+      "google-github-actions/setup-gcloud": [
+        "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db"
+      ],
+      "hashicorp/setup-terraform": [
+        "dfe3c3f87815947d99a8997f908cb6525fc44e9e"
+      ],
+      "infracost/actions/setup": [
+        "57439dfedd082925ec2ea437469312b772518f17"
+      ],
+      "terraform-linters/setup-tflint": [
+        "6ffdbaa3be476b3431f7275c26966ef32ff60337"
+      ]
+    }
+  },
+  "overall_status": "PASS",
+  "repository": "coralstay/media-orchestrator",
+  "schema_version": 1,
+  "snapshots": [
+    {
+      "id": "actionlint",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "errors": 0
+      },
+      "status": "PASS",
+      "title": "GitHub Actions 워크플로 검사 (actionlint)"
+    },
+    {
+      "id": "cost_guardrails",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "exit_code": 0
+      },
+      "status": "PASS",
+      "title": "오프라인 $10 비용 가드레일"
+    },
+    {
+      "id": "coverage_l9",
+      "kind": "coverage.v1",
+      "metrics": {
+        "branch_percent": 72.85,
+        "branches_covered": 1017,
+        "branches_total": 1396,
+        "combined_percent": 85.38,
+        "line_percent": 88.55,
+        "lines_covered": 4881,
+        "lines_total": 5512,
+        "min_score_percent": 80.0
+      },
+      "status": "PASS",
+      "title": "L9 줄·분기 커버리지 (coverage.py)"
+    },
+    {
+      "id": "gitleaks",
+      "kind": "security_findings.v1",
+      "metrics": {
+        "findings": 0
+      },
+      "status": "PASS",
+      "title": "비밀 키 유출 감사 (gitleaks)"
+    },
+    {
+      "id": "kubeconform",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "invalid": 0,
+        "resources": 11,
+        "skipped": 1,
+        "valid": 10
+      },
+      "status": "PASS",
+      "title": "Kubernetes 매니페스트 스키마 검증 (kubeconform)"
+    },
+    {
+      "id": "mutation_l8",
+      "kind": "mutation.v1",
+      "metrics": {
+        "equivalent": 0,
+        "killed": 105,
+        "min_score_percent": 75.0,
+        "no_coverage": 0,
+        "score_percent": 86.07,
+        "survived": 17,
+        "target_count": 3,
+        "timeout": 0,
+        "total_mutants": 122
+      },
+      "status": "PASS",
+      "title": "L8 추상 구문 트리 변이 테스트 (mut-audit)"
+    },
+    {
+      "id": "ops_snapshot",
+      "kind": "ops_snapshot.v1",
+      "metrics": {
+        "checks_passed": 4,
+        "checks_total": 4,
+        "monthly_gross_usd": 1.3,
+        "monthly_net_usd": 1.3,
+        "npm_critical": 0,
+        "npm_high": 0
+      },
+      "status": "PASS",
+      "title": "주간 서비스 운영 스냅샷"
+    },
+    {
+      "id": "pytest_l1_l4",
+      "kind": "test_suite.v1",
+      "metrics": {
+        "errors": 0,
+        "failures": 0,
+        "passed": 93,
+        "skipped": 0,
+        "suites": 1,
+        "tests": 93
+      },
+      "status": "PASS",
+      "title": "L1~L4 테스트 피라미드 (pytest)"
+    },
+    {
+      "id": "ruff",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "security_s_violations": 0,
+        "violations": 0
+      },
+      "status": "PASS",
+      "title": "정적 분석·보안 규칙 (Ruff)"
+    },
+    {
+      "id": "source_header",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "exit_code": 0
+      },
+      "status": "PASS",
+      "title": "소스·문서 4절 헤더 정합성 (source-header)"
+    },
+    {
+      "id": "terraform_test",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "errored": 0,
+        "failed": 0,
+        "passed": 4
+      },
+      "status": "PASS",
+      "title": "Terraform 오프라인 단위 테스트"
+    },
+    {
+      "id": "trivy_config",
+      "kind": "security_findings.v1",
+      "metrics": {
+        "critical": 0,
+        "high": 0,
+        "low": 0,
+        "medium": 0,
+        "passed_checks": 210
+      },
+      "status": "PASS",
+      "title": "인프라·컨테이너 설정 보안 감사 (Trivy)"
+    },
+    {
+      "id": "vitest_frontend",
+      "kind": "test_suite.v1",
+      "metrics": {
+        "errors": 0,
+        "failures": 0,
+        "passed": 11,
+        "skipped": 0,
+        "suites": 6,
+        "tests": 11
+      },
+      "status": "PASS",
+      "title": "프론트엔드 단위·슬라이스 테스트 (Vitest)"
+    }
+  ]
+}
