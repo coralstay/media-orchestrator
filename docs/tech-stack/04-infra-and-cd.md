@@ -22,7 +22,7 @@ Google Cloud Run, Artifact Registry, Secret Manager, Cloud Billing, Terraform 1.
 - [Docker & Docker Compose (온프레미스 · 폐쇄망 번들) (`Dockerfile 1.7 · Compose v5` — 컨테이너 패키징 · 온프레미스 오케스트레이션)](#docker--docker-compose-온프레미스--폐쇄망-번들-dockerfile-17--compose-v5)
 - [Kubernetes & Kustomize (`K8s apps/v1 · Kustomize v1beta1` — 온프레미스 컨테이너 오케스트레이션)](#kubernetes--kustomize-k8s-appsv1--kustomize-v1beta1)
 - [Caddy (온프레미스 엣지 리버스 프록시) (`Caddy v2 (HTTP/1.1 · HTTP/2 · HTTP/3 QUIC)` — 엣지 리버스 프록시 · 자동 TLS)](#caddy-온프레미스-엣지-리버스-프록시-caddy-v2-http11--http2--http3-quic)
-- [Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab) (`pinned SHA a5539614c402` — 점진적 배포 · S08 상태 공유 · 자동 롤백)](#progressive-delivery--canarya-b-rollout-canary-rollout-lab-pinned-sha-a5539614c402)
+- [Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab) (`pinned SHA 2d801cc4d86b` — 점진적 배포 · S08 상태 공유 · 자동 롤백)](#progressive-delivery--canarya-b-rollout-canary-rollout-lab-pinned-sha-2d801cc4d86b)
 - [Workload Identity Federation · CycloneDX SBOM · SLSA v1.0 (`auth v3 · CycloneDX 1.6 · attest-build-provenance v4` — CD 무키 인증 · 공급망 무결성 증명)](#workload-identity-federation--cyclonedx-sbom--slsa-v10-auth-v3--cyclonedx-16--attest-build-provenance-v4)
 
 ---
@@ -204,11 +204,11 @@ Google Cloud Run, Artifact Registry, Secret Manager, Cloud Billing, Terraform 1.
 
 ---
 
-## Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab) (`pinned SHA a5539614c402`)
+## Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab) (`pinned SHA 2d801cc4d86b`)
 
 - **분류 · 역할**: `점진적 배포 · S08 상태 공유 · 자동 롤백` — 0% 사전 검수(프로브 15건 + acceptance_check.py) → 1→5→25→50→100% 카나리 · 50:50 A/B 창 · 30분 감시 자동 롤백
 - **공식 문서 루트**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
-- **오픈소스 저장소 (고정 기준 `a5539614c402d0f6f22ab72b8574348c93c4350f`)**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
+- **오픈소스 저장소 (고정 기준 `2d801cc4d86bc4e79bd6151cab74896bca72e79c`)**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
 
 ### 우리 저장소 사용 위치
 
@@ -223,13 +223,13 @@ Google Cloud Run, Artifact Registry, Secret Manager, Cloud Billing, Terraform 1.
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)** | [바로가기](https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/README.md) | S01 맹목 승격 차단·S08 공유 GCS 상태 폴백·S11 자동 롤백·S14 불변 다이제스트 |
+| **14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)** | [바로가기](https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/README.md) | S01 맹목 승격 차단·S08 공유 GCS 상태 폴백·S11 자동 롤백·S14 불변 다이제스트 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **카나리 롤아웃 엔진 (canary_rollout.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/engine/canary_rollout.py#L52-L82) | 매니페스트 검증·0% 합성 프로브·트래픽 분할·자동 롤백 상태 머신 |
+| **카나리 롤아웃 엔진 (canary_rollout.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/engine/canary_rollout.py#L52-L82) | 매니페스트 검증·0% 합성 프로브·트래픽 분할·자동 롤백 상태 머신 |
 
 ---
 

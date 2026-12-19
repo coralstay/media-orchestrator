@@ -16,7 +16,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 
 ## 목차
 
-- [GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--gitlab-ci-폐쇄망-미러-ubuntu-2404--40자-sha-고정--11개-워크플로--gitlab-ciyml)
+- [GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로 + .gitlab-ci.yml` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--gitlab-ci-폐쇄망-미러-ubuntu-2404--40자-sha-고정--12개-워크플로--gitlab-ciyml)
 - [TFLint (`0.64.0` — Terraform 정적 분석 린터 (CI))](#tflint-0640)
 - [Checkov & Trivy (`Checkov v12 (3.3.10) · Trivy v0.74.0 (Action v0.36.0)` — IaC · Dockerfile · K8s · 컨테이너 CVE 정적 보안 게이트 (CI/CD))](#checkov--trivy-checkov-v12-3310--trivy-v0740-action-v0360)
 - [Infracost & 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + scripts/cost_guard.py` — 클라우드 FinOps 월 $10 상한 게이트 (CI))](#infracost--비용-가드레일-cli-v2240--v01047--scriptscost_guardpy)
@@ -30,7 +30,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 
 ---
 
-## GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml`)
+## GitHub Actions & GitLab CI (폐쇄망 미러) (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로 + .gitlab-ci.yml`)
 
 - **분류 · 역할**: `지속적 통합 · 지속적 배포 오케스트레이션` — 재사용 가능한 5잡 CI, 보안·비용·드리프트·주간 리포트 자동화, 폐쇄망 GitLab Runner 3단계 미러
 - **공식 문서 루트**: [https://docs.github.com/en/actions](https://docs.github.com/en/actions)
@@ -43,6 +43,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, kubeconform, Gitleaks, action
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | source-header, fast-gates, frontend, coverage, integration-and-e2e 5잡 재사용 CI |
 | [`.gitlab-ci.yml`](../../.gitlab-ci.yml) | 온프레미스·폐쇄망 GitLab Runner용 린트·테스트·프론트엔드·SAST 미러 |
 | [`tests/architecture/test_ci_cd_pipeline_contract.py`](../../tests/architecture/test_ci_cd_pipeline_contract.py) | ubuntu-24.04·40자 SHA 고정·permissions·timeout-minutes 계약 자동 감사 |
+| [`.github/workflows/weekly-tech-stack-link-check.yml`](../../.github/workflows/weekly-tech-stack-link-check.yml) | 매주 월요일 09:45 KST 기술 스택 공식 문서·HTML 앵커·오픈소스 코드 슬라이스 자동 실측 |
 
 ### 공식 문서 세부 기술 절
 

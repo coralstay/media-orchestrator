@@ -1,0 +1,53 @@
+# ---
+# title: weekly-tech-stack-link-check
+# description: 매주 월요일 오전 09:45 KST(00:45 UTC)에 기술 스택 정본(catalog.json)의 외부 공식 문서 HTTP 200·HTML #앵커·오픈소스 코드 슬라이스 품질을 자동 실측하는 읽기 전용 워크플로
+# authors: [coralstay]
+# license: AGPL-3.0-only
+# status: draft
+# created_date: '2026-12-19'
+# updated_date: '2026-12-19'
+# ---
+# [왜] 외부 공식 문서 사이트 개편에 따른 리다이렉트·앵커 삭제나 원격 오픈소스 퍼머링크 변동을 매 PR 오프라인 게이트만으로 감지할 수 없어 주간 정기 실측이 필요하다.
+# [동작] 매주 월요일 00:45 UTC(09:45 KST) 및 수동 실행(workflow_dispatch) 시 최소 권한(contents: read)으로 python3 scripts/generate_tech_stack_docs.py --check --verify-links를 실행하고 결과를 GitHub Step Summary에 기록한다.
+# [확인] actionlint, source-header lint --strict ., tests/architecture/test_ci_cd_pipeline_contract.py 계약 테스트 및 workflow_dispatch 수동 실행으로 검증한다.
+# [한계] 외부 문서 사이트의 일시적 장애나 속도 제한(HTTP 429)이 1회 백오프 재시도 이후에도 지속되면 워크플로가 실패로 알림을 발생시킨다.
+
+name: Weekly Tech Stack Link Verification
+
+on:
+  schedule:
+    # 매주 월요일 00:45 UTC = 09:45 Asia/Seoul (09:00/09:15/09:30 주간 리포트 이후 분산 실행)
+    - cron: "45 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-tech-stack-link-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-tech-stack-links:
+    name: Verify Tech Stack Official Docs, Anchors & OSS Slices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run offline contract check and live external link verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## Weekly Tech Stack Link Verification"
+            echo ""
+            echo '```text'
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          python3 scripts/generate_tech_stack_docs.py --check --verify-links 2>&1 | tee /tmp/tech-stack-verify.log
+          status="${PIPESTATUS[0]}"
+          set -e
+          cat /tmp/tech-stack-verify.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

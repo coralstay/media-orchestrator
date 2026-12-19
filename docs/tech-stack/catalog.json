@@ -1635,12 +1635,12 @@
       "id": "canary-rollout-lab-mo",
       "domain": "04-infra-and-cd",
       "name": "Progressive Delivery & Canary/A-B Rollout (canary-rollout-lab)",
-      "version": "pinned SHA a5539614c402",
+      "version": "pinned SHA 2d801cc4d86b",
       "category": "점진적 배포 · S08 상태 공유 · 자동 롤백",
       "role": "0% 사전 검수(프로브 15건 + acceptance_check.py) → 1→5→25→50→100% 카나리 · 50:50 A/B 창 · 30분 감시 자동 롤백",
       "official_doc_root": "https://github.com/coralstay/canary-rollout-lab",
       "oss_repo": "https://github.com/coralstay/canary-rollout-lab",
-      "oss_ref": "a5539614c402d0f6f22ab72b8574348c93c4350f",
+      "oss_ref": "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
       "used_in": [
         {
           "path": "deploy/rollout.json",
@@ -1662,15 +1662,29 @@
       "official_doc_topics": [
         {
           "topic": "14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/README.md",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/README.md",
           "principle": "S01 맹목 승격 차단·S08 공유 GCS 상태 폴백·S11 자동 롤백·S14 불변 다이제스트"
         }
       ],
       "oss_traces": [
         {
           "label": "카나리 롤아웃 엔진 (canary_rollout.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/engine/canary_rollout.py#L52-L82",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/engine/canary_rollout.py#L52-L82",
           "principle": "매니페스트 검증·0% 합성 프로브·트래픽 분할·자동 롤백 상태 머신"
+        }
+      ],
+      "pinned_ref_sources": [
+        {
+          "path": ".github/workflows/deploy.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/rollout-control.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/canary-watchdog.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
         }
       ]
     },
@@ -1743,7 +1757,7 @@
       "id": "github-actions-mo",
       "domain": "05-ci-security-quality-and-observability",
       "name": "GitHub Actions & GitLab CI (폐쇄망 미러)",
-      "version": "ubuntu-24.04 · 40자 SHA 고정 · 11개 워크플로 + .gitlab-ci.yml",
+      "version": "ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로 + .gitlab-ci.yml",
       "category": "지속적 통합 · 지속적 배포 오케스트레이션",
       "role": "재사용 가능한 5잡 CI, 보안·비용·드리프트·주간 리포트 자동화, 폐쇄망 GitLab Runner 3단계 미러",
       "official_doc_root": "https://docs.github.com/en/actions",
@@ -1761,6 +1775,10 @@
         {
           "path": "tests/architecture/test_ci_cd_pipeline_contract.py",
           "note": "ubuntu-24.04·40자 SHA 고정·permissions·timeout-minutes 계약 자동 감사"
+        },
+        {
+          "path": ".github/workflows/weekly-tech-stack-link-check.yml",
+          "note": "매주 월요일 09:45 KST 기술 스택 공식 문서·HTML 앵커·오픈소스 코드 슬라이스 자동 실측"
         }
       ],
       "official_doc_topics": [
@@ -2041,7 +2059,14 @@
         "actions": [
           "gitleaks/gitleaks-action"
         ]
-      }
+      },
+      "pinned_ref_sources": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "pattern": "SOURCE_HEADER_SHA:\\s*([0-9a-f]{40})",
+          "repo": "coralstay/source-header"
+        }
+      ]
     },
     {
       "id": "sonarqube-dependabot-mo",
