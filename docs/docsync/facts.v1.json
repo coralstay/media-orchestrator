@@ -95,6 +95,9 @@
       "bridgecrewio/checkov-action": [
         "172e92467db810283fc976574dcdd08a704bc432"
       ],
+      "coralstay/docsync/actions/check": [
+        "98c233d00df4c616838481c74a312551802ee1dc"
+      ],
       "github/codeql-action/upload-sarif": [
         "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
       ],
