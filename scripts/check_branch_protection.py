@@ -6,13 +6,13 @@
 # license: AGPL-3.0-only
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 워크플로 파일이 완벽해도 GitHub 저장소 설정에서 필수 상태 검사·관리자 적용(enforce_admins)·
 #   커밋 서명 강제가 풀려 있으면 실패한 풀 리퀘스트도 우회 병합될 수 있으므로 서버 설정 드리프트를 검증해야 한다.
 # [동작] gh api로 대상 저장소의 main 브랜치 보호 JSON을 조회한 뒤 순수 평가 함수로 필수 검사 9종(비용 게이트 포함),
 #   strict 최신화, enforce_admins, required_signatures, required_linear_history, 강제 푸시/삭제 차단을 대조한다.
-# [확인] tests/unit/test_check_branch_protection.py 단위 테스트 및 실제 coralstay/media-orchestrator 라이브 조회로 검증한다.
+# [확인] tests/unit/test_check_branch_protection.py 단위 테스트 및 실제 coralstay/pdf-flow-server 라이브 조회로 검증한다.
 # [한계] 읽기 전용 감시 도구이며, 보호 규칙 변경은 저장소 관리자 권한으로 별도 적용해야 한다.
 """GitHub main 브랜치 보호 정책 드리프트 점검 CLI."""
 from __future__ import annotations
@@ -24,7 +24,7 @@ import subprocess
 import sys
 from typing import Any
 
-DEFAULT_REPO = "coralstay/media-orchestrator"
+DEFAULT_REPO = "coralstay/pdf-flow-server"
 DEFAULT_BRANCH = "main"
 EXPECTED_REQUIRED_CHECKS: tuple[str, ...] = (
     "fast-gates",

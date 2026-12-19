@@ -1,6 +1,6 @@
 ---
 title: docsync-verification
-description: 'coralstay/media-orchestrator 표준 기계 실측 검증 및 문서일치 리포트 (docsync v1)'
+description: 'coralstay/pdf-flow-server 표준 기계 실측 검증 및 문서일치 리포트 (docsync v1)'
 authors: [coralstay, ai-antigravity]
 license: AGPL-3.0-only
 status: draft
@@ -8,7 +8,7 @@ created_date: '2026-12-19'
 updated_date: '2026-12-19'
 ---
 
-# 표준 기계 실측 검증 리포트 (`coralstay/media-orchestrator`)
+# 표준 기계 실측 검증 리포트 (`coralstay/pdf-flow-server`)
 
 <!-- [왜] 수작업 문서 전사로 인한 수치·버전 드리프트를 차단하고 모든 저장소에 동일한 문서 포맷을 적용한다. -->
 <!-- [동작] docsync가 live_code 매니페스트와 오프라인 원시 산출물만 재파싱해 facts.v1.json에서 결정론적으로 생성한다. -->
@@ -19,9 +19,9 @@ updated_date: '2026-12-19'
 
 | 항목 | 값 |
 | :--- | :--- |
-| **대상 저장소** | `coralstay/media-orchestrator` |
+| **대상 저장소** | `coralstay/pdf-flow-server` |
 | **종합 판정** | **`PASS`** (`13/13` 스냅샷 통과) |
-| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `c58d4d093b5bca3f...`) |
+| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `3eae7fdaf4abc1b6...`) |
 | **증거 매니페스트 (`evidence.v1.json`)** | `docs/docsync/evidence.v1.json` |
 | **구 포맷 아카이브 (`.legacy`)** | `docs/.legacy` |
 

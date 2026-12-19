@@ -18,7 +18,7 @@ variable "zone" {
 variable "github_repository" {
   description = "Workload Identity Federation(OIDC) 배포를 허용할 GitHub 저장소 (owner/repo)"
   type        = string
-  default     = "coralstay/media-orchestrator"
+  default     = "coralstay/pdf-flow-server"
 }
 
 variable "deploy_mode" {

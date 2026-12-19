@@ -1,14 +1,14 @@
 ---
 title: copilot-instructions
-description: media-orchestrator 저장소의 GitHub Copilot 코드 리뷰 기준과 아키텍처·보안 경계 지침
+description: pdf-flow-server(구 media-orchestrator) 저장소의 GitHub Copilot 코드 리뷰 기준과 아키텍처·보안 경계 지침
 authors: [coralstay]
 license: AGPL-3.0-only
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-19'
 ---
 
-# GitHub Copilot 코드 리뷰 지침 (`media-orchestrator`)
+# GitHub Copilot 코드 리뷰 지침 (`pdf-flow-server`)
 
 이 저장소는 문서 인공지능 처리 백엔드(`document-core`, `contracts`, `platform`, `gateway-fastapi`, `worker-document`, `frontend`, `deploy`)로 구성되어 있습니다. 코드 리뷰 시 아래 기준을 우선 적용합니다.
 
